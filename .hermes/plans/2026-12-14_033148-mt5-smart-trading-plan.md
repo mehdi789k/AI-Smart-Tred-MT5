@@ -1,7 +1,7 @@
 # برنامه اجرایی: پلتفرم ترید هوشمند MetaTrader 5
 
 - **تاریخ:** ۲۰۲۶-۱۲-14
-- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی)، P2-T4 (API استراتژی/نسخهها) و P2-T5 (پایداری اجرای بکتست) تکمیل شد؛ تستهای واحد 41 سبز؛ integration MT5 واقعی/لایو تست نشده.
+- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی)، P2-T4 (API استراتژی/نسخهها)، P2-T5 (پایداری اجرای بکتست) و P3-T1 (متریکهای بکتست) تکمیل شد؛ تستهای واحد 46 سبز؛ integration MT5 واقعی/لایو تست نشده.
 - **مخاطب:** یک پیادهساز با صفر زمینه درباره این مخزن
 
 ## ۱. هدف
@@ -335,9 +335,17 @@ docs/{adr,runbook.md,architecture.md}
 #### P3-T1 — متریکهای بکتست
 - **زمان:** ۲۰ دقیقه
 - **کار:** `services/backtest/metrics.py`: net profit، expectancy در R، profit factor، win rate، max drawdown، Sharpe/Sortino (با فرض مشخص)، تعداد معاملات، expectancy per trade، cost sensitivity. مدیریت تقسیم بر صفر و نمونهٔ ناکافی. خروجی قابل استفاده در امتیازدهی.
-- **تست:** `test_backtest_metrics.py` — مجموعهٔ معلوم: سود/زیان، drawdown، PF؛ نمونهٔ ۰ معامله = نمیکند/خطای صریح. یک تست R با contract_size و حجم.
-- **اعتبارسنجی:** `pytest backend/tests/test_backtest_metrics.py -q` → `2 passed`.
-- **Commit:** `feat: add backtest metrics with explicit edge cases`
+- **تست:** `test_backtest_metrics.py` — مجموعهٔ معلوم سود/زیان، drawdown و profit factor؛ نمونهٔ ۰ معامله با `MetricsUnavailable`؛ R با contract_size و ریسک؛ همهٔ بردهها PF متناهی/بی‌نهایت؛ حساسیت هزینه.
+- **اعتبارسنجی:** `pytest backend/tests/test_backtest_metrics.py -q` → `5 passed`؛ suite کامل 46 passed.
+- **Commit:** `feat: add backtest metrics with explicit edge cases` (`58e00c6`).
+
+### وضعیت اجرای P3-T1 (۲۰۲۶-۱۲-۱۴)
+
+- P3-T1 completed: `services/backtest/metrics.py` defines `BacktestMetrics`, `MetricsUnavailable`, `calculate_metrics`, `cost_sensitivity`, and `metrics_from_result`.
+- Metrics include gross/net profit, profit factor with explicit `inf`/`0`/`None` edges, win rate, expectancy, expectancy in R using `risk_per_trade`, max drawdown/percent from the equity curve, and Sharpe/Sortino only when period/interval assumptions are supplied.
+- `test_backtest_metrics.py` (5 tests): known profit/loss/drawdown/PF, no trades raises, R with contract size/risk, all-wins infinite PF, and cost sensitivity.
+- Commit `58e00c6`.
+- Scope note: pure metrics service; no API/DB persistence or export yet; Sharpe/Sortino need explicit periods/interval; no-trade/empty-curve edges are explicit. Next: P3-T2 export.
 
 #### P3-T2 — خروجی بکتست
 - **زمان:** ۱۵ دقیقه
@@ -816,8 +824,8 @@ docs/{adr,runbook.md,architecture.md}
 - `test_backtest_api.py` (5 tests): successful run with trade/curve/assumptions, no-bars explicit 422, external signals recorded/used, invalid cost 422, and missing strategy 404.
 - `test_strategy_api.py` now has an autouse DB fixture; `test_backtest_api.py` uses a separate `get_backtest_db` dependency so the two suites cannot share a table. Commit `3395b85` for the isolation fix.
 - Commit `94fd1ac`.
-- Scope note: synchronous request execution, no delete/export, no authentication, and only basic summary metrics (`trade_count`, `win_rate`, `net_profit`, `final_equity`); full metrics/optimization are P3-T1+. Migration 0003 verified on SQLite (Postgres 0003 not run). Next: P3-T1 metrics.
+- Scope note: synchronous request execution, no delete/export, no authentication, and only basic summary metrics (`trade_count`, `win_rate`, `net_profit`, `final_equity`); P3-T1 adds the pure metrics service, while export/optimization are P3-T2+. Migration 0003 verified on SQLite (Postgres 0003 not run). Next: P3-T2 export.
 
 ### یادداشت اجرا
 
-این برنامه از P0، P1، P2-T1، P2-T2، P2-T3، P2-T4 و P2-T5 اجرا و مستند شد. تست واحد 41 سبز. از P3-T1 با TDD/commit ادامه بده؛ متریک کامل/خروجی/حذف و SL/TP هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
+این برنامه از P0، P1، P2-T1، P2-T2، P2-T3، P2-T4، P2-T5 و P3-T1 اجرا و مستند شد. تست واحد 46 سبز. از P3-T2 با TDD/commit ادامه بده؛ خروجی/حذف/بهینهسازی و SL/TP هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
