@@ -1,7 +1,7 @@
 # برنامه اجرایی: پلتفرم ترید هوشمند MetaTrader 5
 
 - **تاریخ:** ۲۰۲۶-۱۲-14
-- **وضعیت:** P0، P1 و P2-T1 (موتور بکتست بدون نگاه به آینده) تکمیل شد؛ تستهای واحد 21 سبز؛ integration MT5 واقعی/لایو تست نشده.
+- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده) و P2-T2 (contract size/هزینه) تکمیل شد؛ تستهای واحد 23 سبز؛ integration MT5 واقعی/لایو تست نشده.
 - **مخاطب:** یک پیادهساز با صفر زمینه درباره این مخزن
 
 ## ۱. هدف
@@ -304,7 +304,7 @@ docs/{adr,runbook.md,architecture.md}
 - **زمان:** ۲۰ دقیقه
 - **کار:** `services/backtest/costs.py`: spread/commission/swap/سلیپاژ با تنظیمات نماد/اجرای بکتست. محاسبهٔ پول با `contract_size` و جهت. فرض SL/TP در داخل کندل؛ اگر هر دو برخورد، بدتر. تست با سفارش کوچک و سود/زیان معلوم.
 - **تست:** `test_backtest_costs.py` — با `contract_size=100` و فاصلهٔ ۱ واحد، سود/زیان ۱۰۰ واحدی (به علاوهٔ هزینه)؛ با `contract_size=1` نتیجه ۱۰۰ برابر تفاوت دارد. یک تست نشان میدهد هزینه از سود کم میشود.
-- **اعتبارسنجی:** `pytest backend/tests/test_backtest_costs.py -q` → `1 passed`.
+- **اعتبارسنجی:** `pytest backend/tests/test_backtest_costs.py -q` → `2 passed`.
 - **Commit:** `fix: apply contract size and explicit costs in backtest`
 
 #### P2-T3 — registry استراتژی و استراتژیهای بومی
@@ -776,10 +776,19 @@ docs/{adr,runbook.md,architecture.md}
 - P2-T1 core completed: `services/backtest/engine.py` sorts bars with their signals, executes entries/exits at the next bar open, liquidates at the final close, and returns trades/equity/final equity with explicit assumptions. Signals are precomputed from closed-bar data; no future bar is used for a fill.
 - `backend/tests/test_backtest_no_lookahead.py` (3 tests): entry uses `t+1 open` (200) instead of signal-bar close (100); zero signals produce no trades; a signal on the last bar cannot fill a future bar.
 - Commit `8746175`.
-- Scope note: costs/contract size and SL/TP are not wired yet; P2-T2 adds costs/contract size and explicit exit assumptions, P2-T3 supplies strategy signals/exit policy. The engine uses a 1-unit position and no costs, stated in `assumptions`.
-- Evidence: full suite -> 21 passed; `ruff check` and `compileall` pass.
-- Next: P2-T2 costs, contract size, and explicit exit/entry flags.
+- Scope note: SL/TP is not wired; P2-T2 added costs/contract size and the engine now reports gross/costs/net. P2-T3 supplies strategy signals/exit policy. The engine uses a 1-unit position; costs are explicit via `CostModel`.
+- Evidence: full suite -> 23 passed; `ruff check` and `compileall` pass.
+- Next: P2-T2 completed (see below); P2-T3 next.
+
+### وضعیت اجرای P2-T2 (۲۰۲۶-۱۲-۱۴)
+
+- P2-T2 completed: `services/backtest/costs.py` defines `CostModel` and `apply_costs`; `run_backtest` now accepts a cost model and records `gross_pnl`, `costs`, `net_pnl`, and `contract_size` per trade. `final_equity` uses net PnL.
+- `backend/tests/test_backtest_costs.py` (2 tests): contract_size 100 vs 1 gives gross 100 vs 1; a 0.01 spread costs 1.0 and leaves 99.0 net.
+- Commit `b5efedc`.
+- Scope note: intrabar SL/TP is still not wired; P2-T3 supplies strategy signals/exit policy. Costs are price-based spread/slippage scaled by contract size plus cash commission/swap per contract.
+- Evidence: full suite -> 23 passed; `ruff check` and `compileall` pass.
+- Next: P2-T3 strategy registry and built-in strategies.
 
 ### یادداشت اجرا
 
-این برنامه از P0، P1 و core P2-T1 اجرا و مستند شد. تست واحد 21 سبز. از P2-T2 با TDD/commit ادامه بده؛ SL/TP و هزینهها هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
+این برنامه از P0، P1، P2-T1 و P2-T2 اجرا و مستند شد. تست واحد 23 سبز. از P2-T3 با TDD/commit ادامه بده؛ SL/TP هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
