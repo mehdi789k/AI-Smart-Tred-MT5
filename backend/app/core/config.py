@@ -1,0 +1,40 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=PROJECT_ROOT / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "AI Smart Trade MT5"
+    environment: str = "dev"
+    debug: bool = False
+
+    database_url: str = (
+        "postgresql+psycopg://postgres:CHANGE_ME@localhost:5432/ai_smart_trading"
+    )
+    timezone: str = "Asia/Tehran"
+    sql_echo: bool = False
+
+    paper_only: bool = True
+    live_approval_enabled: bool = False
+
+    log_level: str = "INFO"
+
+    mt5_terminal_path: str = r"C:\Program Files\MetaTrader 5\terminal64.exe"
+    mt5_login: str | None = None
+    mt5_password: str | None = None
+    mt5_server: str | None = None
+    mt5_timeout: float = 10.0
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
