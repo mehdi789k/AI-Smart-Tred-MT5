@@ -30,12 +30,25 @@ def test_migrations_create_schema_unique_and_roundtrip(tmp_path: Path) -> None:
     engine = create_engine(url)
     inspector = inspect(engine)
     tables = set(inspector.get_table_names())
-    assert {"symbols", "symbol_settings", "bars", "data_sync_state"} <= tables
+    assert {
+        "symbols",
+        "symbol_settings",
+        "bars",
+        "data_sync_state",
+        "strategies",
+        "strategy_versions",
+    } <= tables
 
     bar_constraints = {
         constraint["name"] for constraint in inspector.get_unique_constraints("bars")
     }
     assert "uq_bar_symbol_tf_time" in bar_constraints
+
+    version_constraints = {
+        constraint["name"]
+        for constraint in inspector.get_unique_constraints("strategy_versions")
+    }
+    assert "uq_strategy_versions_strategy_version" in version_constraints
 
     with Session(engine) as session:
         session.add(Symbol(mt5_symbol="EURUSD"))
