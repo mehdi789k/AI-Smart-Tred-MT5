@@ -49,6 +49,9 @@ include = ["app*"]
 testpaths = ["backend/tests"]
 pythonpath = ["backend"]
 addopts = "-q"
+markers = [
+    "integration: requires a running MT5 terminal/account; skipped unless RUN_MT5_INTEGRATION=1",
+]
 
 [tool.ruff]
 line-length = 100

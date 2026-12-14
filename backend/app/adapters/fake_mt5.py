@@ -8,6 +8,7 @@ from app.adapters.mt5_client import (
     PositionInfo,
     Rate,
     SymbolInfo,
+    TerminalInfo,
 )
 
 
@@ -132,6 +133,17 @@ class FakeMT5:
             )
         ]
         self._initialized = False
+        self._terminal = TerminalInfo(
+            terminal_path=r"C:\Program Files\MetaTrader 5\terminal64.exe",
+            data_path=r"C:\fake\terminal",
+            login=123456,
+            server="Fake-Demo-Server",
+            company="Fake Brokerage",
+            account=123456,
+            connected=True,
+            version="Fake",
+            build=0,
+        )
 
     def initialize(self) -> bool:
         self._initialized = True
@@ -169,3 +181,12 @@ class FakeMT5:
             for position in self._positions
             if symbol is None or position.symbol == symbol
         ]
+
+    def terminal_info(self) -> TerminalInfo | None:
+        return self._terminal if self._initialized else None
+
+    def symbol_select(self, symbol: str) -> bool:
+        return self.symbol_info(symbol) is not None
+
+    def last_error(self) -> str:
+        return ""

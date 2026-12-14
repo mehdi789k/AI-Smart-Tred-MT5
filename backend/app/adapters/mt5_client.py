@@ -35,6 +35,19 @@ class AccountInfo:
 
 
 @dataclass(frozen=True)
+class TerminalInfo:
+    terminal_path: str
+    data_path: str
+    login: int
+    server: str
+    company: str
+    account: int
+    connected: bool
+    version: str
+    build: int
+
+
+@dataclass(frozen=True)
 class Rate:
     time: datetime
     open: float
@@ -102,4 +115,13 @@ class MT5Client(Protocol):
         ...
 
     def positions_get(self, symbol: str | None = None) -> list[PositionInfo]:
+        ...
+
+    def terminal_info(self) -> TerminalInfo | None:
+        ...
+
+    def symbol_select(self, symbol: str) -> bool:
+        ...
+
+    def last_error(self) -> str:
         ...
