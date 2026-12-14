@@ -1,7 +1,7 @@
 # برنامه اجرایی: پلتفرم ترید هوشمند MetaTrader 5
 
 - **تاریخ:** ۲۰۲۶-۱۲-14
-- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی) و P2-T4 (API استراتژی/نسخهها) تکمیل شد؛ تستهای واحد 36 سبز؛ integration MT5 واقعی/لایو تست نشده.
+- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی)، P2-T4 (API استراتژی/نسخهها) و P2-T5 (پایداری اجرای بکتست) تکمیل شد؛ تستهای واحد 41 سبز؛ integration MT5 واقعی/لایو تست نشده.
 - **مخاطب:** یک پیادهساز با صفر زمینه درباره این مخزن
 
 ## ۱. هدف
@@ -324,9 +324,9 @@ docs/{adr,runbook.md,architecture.md}
 #### P2-T5 — اجرای بکتست و ذخیرهٔ نتیجه
 - **زمان:** ۲۰ دقیقه
 - **کار:** `api/routes/backtests.py`: `POST /api/backtests` با استراتژی/نماد/تایمفریم/بازه/هزینهها؛ ایجاد run، اجرا، ذخیرهٔ metrics/معاملات/منحنی (فایل یا JSON) و `assumptions` (منبع سیگنال، exit policy، هزینهها، بازهٔ داده، تعداد کندل). وضعیت `running/succeeded/failed`. اثبات غیرمتنازله (idempotency key اختیاری).
-- **تست:** `test_backtest_api.py` — run موفق؛ با سیگنال خالی، خطای صریح (نه فروپاشی/متریک جعلی)؛ `assumptions.signal_source` و `external_signals` ثبت میشود.
-- **اعتبارسنجی:** `pytest backend/tests/test_backtest_api.py -q` → `1 passed`؛ اجرای دستی با دادهٔ تستی و بررسی JSON نتیجه.
-- **Commit:** `feat: persist backtest runs, trades, and assumptions`
+- **تست:** `test_backtest_api.py` — run موفق با معامله/منحنی/assumptions؛ بازه بدون کندل 422 با پیام صریح؛ سیگنال خارجی ثبت و استفاده میشود؛ هزینه نامعتبر 422؛ استراتژی ناموجود 404.
+- **اعتبارسنجی:** `pytest backend/tests/test_backtest_api.py -q` → `5 passed`؛ suite کامل 41 passed.
+- **Commit:** `feat: persist backtest runs, trades, and curves` (`94fd1ac`).
 
 ---
 
@@ -809,6 +809,15 @@ docs/{adr,runbook.md,architecture.md}
 - Commit `d1a76a0`.
 - Scope note: PATCH is intentionally full-payload (no merge); no authentication/authorization, no strategy execution/backtest integration, and migration 0002 is verified on SQLite (Postgres 0002 not run). Next: P2-T5 backtest run persistence.
 
+### وضعیت اجرای P2-T5 (۲۰۲۶-۱۲-۱۴)
+
+- P2-T5 completed: `models/backtest.py` (`BacktestRun`, `BacktestTrade`, `BacktestEquityPoint`), migration `0003_backtest_runs`, schemas, service, and `POST /api/backtests` plus `GET /api/backtests` and `GET /api/backtests/{id}`.
+- The API loads bars from SQLite/Postgres, builds strategy or external signals, runs the existing engine with explicit costs, and persists status, final equity, trade count, win rate, net profit, assumptions, trades, and the full equity curve.
+- `test_backtest_api.py` (5 tests): successful run with trade/curve/assumptions, no-bars explicit 422, external signals recorded/used, invalid cost 422, and missing strategy 404.
+- `test_strategy_api.py` now has an autouse DB fixture; `test_backtest_api.py` uses a separate `get_backtest_db` dependency so the two suites cannot share a table. Commit `3395b85` for the isolation fix.
+- Commit `94fd1ac`.
+- Scope note: synchronous request execution, no delete/export, no authentication, and only basic summary metrics (`trade_count`, `win_rate`, `net_profit`, `final_equity`); full metrics/optimization are P3-T1+. Migration 0003 verified on SQLite (Postgres 0003 not run). Next: P3-T1 metrics.
+
 ### یادداشت اجرا
 
-این برنامه از P0، P1، P2-T1، P2-T2، P2-T3 و P2-T4 اجرا و مستند شد. تست واحد 36 سبز. از P2-T5 با TDD/commit ادامه بده؛ API بکتست/پایداری و SL/TP هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
+این برنامه از P0، P1، P2-T1، P2-T2، P2-T3، P2-T4 و P2-T5 اجرا و مستند شد. تست واحد 41 سبز. از P3-T1 با TDD/commit ادامه بده؛ متریک کامل/خروجی/حذف و SL/TP هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
