@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from app.api.routes import strategies as strategies_router
 from app.main import app
 from app.models import Base
@@ -26,6 +27,13 @@ def _override_get_db():
 
 
 app.dependency_overrides[strategies_router.get_db] = _override_get_db
+
+
+@pytest.fixture(autouse=True)
+def _clean_db():
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    yield
 
 
 def _payload(**overrides: object) -> dict[str, object]:
