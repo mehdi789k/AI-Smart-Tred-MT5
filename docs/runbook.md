@@ -1,14 +1,14 @@
-# Runbook (P0/P1/P2-T1/P2-T2/P2-T3)
+# Runbook (P0/P1/P2-T1/P2-T2/P2-T3/P2-T4)
 
 - **تاریخ:** ۲۰۲۶-۱۲-۱۴
-- **وضعیت:** P0 foundation، P1 (schema/whitelist/ingest/sync API)، P2-T1 (backtest engine بدون lookahead)، P2-T2 (contract size/هزینه) و P2-T3 (registry/استراتژیهای بومی)؛ هیچ کد ترید/اجرا زنده‌ای نیست؛ پیش‌فرض paper-only.
+- **وضعیت:** P0 foundation، P1 (schema/whitelist/ingest/sync API)، P2-T1 (backtest engine بدون lookahead)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی) و P2-T4 (API استراتژی/نسخهها)؛ هیچ کد ترید/اجرا زنده‌ای نیست؛ پیش‌فرض paper-only.
 - **مرجع:** `docs/architecture.md`، `docs/adr/0001-mt5-adapter.md`، پلن.
 
 ## ۱. وضعیت فعلی/چکلیست آنی
 
 - حالت: paper-only؛ live approval خاموش/غیرفعال؛ استراتژیهای فعال: هیچ (تا P2/P7).
-- API: `/health` → 200؛ `/ready` → 503 با پیشفرض DB بدون اعتبار؛ 200 با SQLite موقت (smoke). `/api/symbols`، `POST /api/sync/bars`، `GET /api/data/status` فعال‌اند (adapter پیش‌فرض FakeMT5).
-- تست فعلی: 30 تست واحد (health/migration/fake/whitelist/time/ingest bounds/upsert/sync/backtest no-lookahead/backtest costs/strategies)؛ integration MT5/واقعی: not verified.
+- API: `/health` → 200؛ `/ready` → 503 با پیش‌فرض DB بدون اعتبار؛ 200 با SQLite موقت (smoke). `/api/symbols`، `/api/strategies`، `/api/meta`، `POST /api/sync/bars`، `GET /api/data/status` فعال‌اند (adapter پیش‌فرض FakeMT5).
+- تست فعلی: 36 تست واحد (health/migration/fake/whitelist/time/ingest bounds/upsert/sync/backtest no-lookahead/backtest costs/strategies/strategy API)؛ integration MT5/واقعی: not verified.
 - آخرین sync: ندارد (پس از ساخت API؛ اجرای دستی با FakeMT5 در تست است). پوزیشن باز: ندارد. بکاپ: ندارد (P9).
 - داده/دیتابیس: `.env` ساخته نشده؛ `DATABASE_URL` پیش‌فرض با `CHANGE_ME` است.
 

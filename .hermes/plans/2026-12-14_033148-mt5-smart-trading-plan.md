@@ -1,7 +1,7 @@
 # برنامه اجرایی: پلتفرم ترید هوشمند MetaTrader 5
 
 - **تاریخ:** ۲۰۲۶-۱۲-14
-- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده)، P2-T2 (contract size/هزینه) و P2-T3 (registry/استراتژیهای بومی) تکمیل شد؛ تستهای واحد 30 سبز؛ integration MT5 واقعی/لایو تست نشده.
+- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی) و P2-T4 (API استراتژی/نسخهها) تکمیل شد؛ تستهای واحد 36 سبز؛ integration MT5 واقعی/لایو تست نشده.
 - **مخاطب:** یک پیادهساز با صفر زمینه درباره این مخزن
 
 ## ۱. هدف
@@ -317,9 +317,9 @@ docs/{adr,runbook.md,architecture.md}
 #### P2-T4 — API استراتژی و نسخهگذاری
 - **زمان:** ۲۰ دقیقه
 - **کار:** `api/routes/strategies.py`: CRUD، `/api/meta` فهرست انواع/برچسب/پارامترها، `PATCH` با payload کامل (name/type/symbol/timeframe/parameters/enabled) تا خطای partial update نگیرد. `strategy_versions` برای هر تغییر معنیادار. اعتبارسنجی نوع ناشناس = 422.
-- **تست:** `test_strategy_api.py` — ساخت/ویرایش/نمایش/نسخه؛ partial update که `enabled` و `symbol` را حفظ میکند؛ نوع ناشناس 422.
-- **اعتبارسنجی:** `pytest backend/tests/test_strategy_api.py -q` → `2 passed`.
-- **Commit:** `feat: add strategy CRUD, metadata, and immutable versions`
+- **تست:** `test_strategy_api.py` — ساخت/ویرایش/نمایش/نسخه؛ payload ناقص 422؛ ویرایش کامل `enabled` و `symbol` را حفظ میکند؛ نوع ناشناس/پارامتر نامعتبر 422؛ حذف.
+- **اعتبارسنجی:** `pytest backend/tests/test_strategy_api.py -q` → `6 passed`.
+- **Commit:** `feat: add strategy CRUD API with version history` (`d1a76a0`).
 
 #### P2-T5 — اجرای بکتست و ذخیرهٔ نتیجه
 - **زمان:** ۲۰ دقیقه
@@ -796,8 +796,19 @@ docs/{adr,runbook.md,architecture.md}
 - Commit `0341060`.
 - Scope note: SMA is a fast/slow regime filter, not a literal crossover event; strategy API/versions and persistence are P2-T4. Intrabar SL/TP remains unwired.
 - Evidence: full suite -> 30 passed; `ruff check` and `compileall` pass.
-- Next: P2-T4 strategy CRUD/metadata/versions and validation API.
+- Scope note: SMA is a fast/slow regime filter, not a literal crossover event; P2-T4 added the strategy API/versions, and persistence/integration remain limited. Intrabar SL/TP remains unwired.
+- Evidence: full suite -> 30 passed; `ruff check` and `compileall` pass.
+- Next: P2-T5 persisted backtest API.
+
+### وضعیت اجرای P2-T4 (۲۰۲۶-۱۲-۱۴)
+
+- P2-T4 completed: `models/strategy.py` (`Strategy`, `StrategyVersion`), migration `0002_strategy_versions`, schemas, service, and `/api/strategies` plus `/api/meta`.
+- Full PATCH requires `name/type/symbol/timeframe/parameters/enabled`; a partial payload returns 422. Valid updates preserve/symbol/enabled from the supplied full payload and append a new immutable version; identical payloads do not add a version.
+- `test_strategy_api.py` (6 tests): create/list/get/full patch/version history, full-payload requirement, unknown type and invalid parameters -> 422, delete, and `/api/meta` contents.
+- `test_migrations.py` now asserts `strategies`/`strategy_versions` and the version unique constraint on SQLite Alembic.
+- Commit `d1a76a0`.
+- Scope note: PATCH is intentionally full-payload (no merge); no authentication/authorization, no strategy execution/backtest integration, and migration 0002 is verified on SQLite (Postgres 0002 not run). Next: P2-T5 backtest run persistence.
 
 ### یادداشت اجرا
 
-این برنامه از P0، P1، P2-T1، P2-T2 و P2-T3 اجرا و مستند شد. تست واحد 30 سبز. از P2-T4 با TDD/commit ادامه بده؛ API استراتژی/نسخهها و SL/TP هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
+این برنامه از P0، P1، P2-T1، P2-T2، P2-T3 و P2-T4 اجرا و مستند شد. تست واحد 36 سبز. از P2-T5 با TDD/commit ادامه بده؛ API بکتست/پایداری و SL/TP هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
