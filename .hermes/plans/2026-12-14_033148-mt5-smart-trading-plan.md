@@ -1,7 +1,7 @@
 # برنامه اجرایی: پلتفرم ترید هوشمند MetaTrader 5
 
 - **تاریخ:** ۲۰۲۶-۱۲-14
-- **وضعیت:** P0 تکمیل شد (ساختار/env/config/health/ADR/architecture/runbook/تحویل ۲۷ نیازمندی). P1 شروع نشده. تستها 3 سبز؛ integration MT5 واقعی/Postgres اعتباری/لایو تست نشده.
+- **وضعیت:** P0 و P1 تکمیل شد (ساختار/env/config/health/ADR/architecture/runbook/تحویل ۲۷ نیازمندی؛ مدل/schema/whitelist/ingest/sync API). تستهای واحد 18 سبز؛ integration MT5 واقعی/لایو تست نشده.
 - **مخاطب:** یک پیادهساز با صفر زمینه درباره این مخزن
 
 ## ۱. هدف
@@ -753,8 +753,24 @@ docs/{adr,runbook.md,architecture.md}
 - Commits: `f3017a1` layout، `33367f0` Hermes ecosystem، `831d08a` Python metadata، `8039614` config/health، `8e749ae` architecture/runbook/traceability، `17e25b1` ADR.
 - Evidence: `pytest` 3 passed؛ `ruff check` pass؛ `compileall` ok؛ `pip check` clean؛ build wheel ok (`ai_smart_trade_mt5-0.1.0-py3-none-any.whl`)؛ smoke uvicorn 200/503/200؛ `check_hermes_project.py` OK (8/7/2).
 - Not verified: Postgres credentials/DB creation، real `initialize()`/orders، live trading، web build (no web code)، Docker daemon.
-- Next: P1 (DB/schema/whitelist/ingest) with TDD and commits.
+- Not verified: real MT5 terminal/account, live trading, web build (no web code), Docker daemon.
+- Next: P2 (backtest engine with no-lookahead) with TDD and commits.
+
+### وضعیت اجرای P1 (۲۰۲۶-۱۲-۱۴)
+
+- P1-T1..T7 completed:
+  - T1: `0001_initial_schema` + `models/symbol.py`, `models/bar.py`, `models/base.py`, Alembic `env.py`; SQLite and Postgres migration checks (0001 upgrade/downgrade) earlier.
+  - T2: `adapters/mt5_client.py` + `adapters/fake_mt5.py`; deterministic fake with EURUSD/XAUUSD, M1/H1, one position/order.
+  - T3: `adapters/mt5_real.py` with initialize/shutdown/account/terminal/symbol/copy_rates/orders/positions/last_error; `@pytest.mark.integration` skips by default.
+  - T4: `services/whitelist.py`, `api/routes/symbols.py`, `schemas/symbol.py`, dependency overrides; validation against `symbol_info` and idempotent add/remove.
+  - T5: `core/timeutil.py` (server/UTC conversion, offset calibration), `services/ingest.py::fetch_rates` with one-bar overlap retry; fake/real rates normalized to naive server clock.
+  - T6: `ingest_bars` with dialect upsert, data commit before state/watermark, error leaves watermark unchanged; `test_ingest_upsert.py` covers duplicate/new bar/failure.
+  - T7: `POST /api/sync/bars` and `GET /api/data/status`, correlation-id logs, `test_sync_api.py` success/invalid range/unknown symbol.
+- Commits: `df894b3` schema, `b5badcf` fake adapter, `b541be4` real adapter, `21c8efd` whitelist, `bace7dd` time/range, `843a788` upsert/watermark, `413bfb7` sync API.
+- Evidence: `pytest backend/tests -q -m "not integration"` -> 18 passed; `ruff check backend/app backend/tests backend/migrations` -> all checks passed; `compileall` ok. Integration MT5 remains not verified (no terminal/account in this environment).
+- P1 files: `backend/app/{core/timeutil.py,services/ingest.py,services/whitelist.py,api/routes/sync.py,api/routes/symbols.py,schemas/sync.py,schemas/symbol.py}` and tests `test_timeutil.py`, `test_ingest_bounds.py`, `test_ingest_upsert.py`, `test_sync_api.py`.
+- Next: P2 (backtest engine with no-lookahead) with TDD and commits.
 
 ### یادداشت اجرا
 
-این برنامه از P0 اجرا و مستند شد. از P1-T1..T7 با TDD/commit شروع کن. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
+این برنامه از P0 و P1 اجرا و مستند شد. P1-T1..T7 با TDD/commit تمام شد؛ تست واحد 18 سبز. از P2 با TDD/commit شروع کن. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
