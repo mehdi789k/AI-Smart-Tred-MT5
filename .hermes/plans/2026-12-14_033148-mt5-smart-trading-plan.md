@@ -1,7 +1,7 @@
 # برنامه اجرایی: پلتفرم ترید هوشمند MetaTrader 5
 
 - **تاریخ:** ۲۰۲۶-۱۲-14
-- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی)، P2-T4 (API استراتژی/نسخهها)، P2-T5 (پایداری اجرای بکتست)، P3-T1 (متریکهای بکتست)، P3-T2 (خروجی CSV/JSON)، P3-T3 (حذف اجرا) و P3-T4 (بهینهسازی walk-forward) تکمیل شد؛ تستهای واحد 55 سبز؛ integration MT5 واقعی/لایو تست نشده.
+- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی)، P2-T4 (API استراتژی/نسخهها)، P2-T5 (پایداری اجرای بکتست)، P3-T1 (متریکهای بکتست)، P3-T2 (خروجی CSV/JSON)، P3-T3 (حذف اجرا)، P3-T4 (بهینهسازی walk-forward) و P4-T1 (گیت ریسک) تکمیل شد؛ تستهای واحد 61 سبز؛ integration MT5 واقعی/لایو تست نشده.
 - **مخاطب:** یک پیادهساز با صفر زمینه درباره این مخزن
 
 ## ۱. هدف
@@ -390,6 +390,18 @@ docs/{adr,runbook.md,architecture.md}
 - `test_optimizer.py` (3 tests): deterministic grid with no lookahead, insufficient bars returns empty, and OOS metric selection.
 - Commit `4780189`.
 - Scope note: pure service; no API/DB persistence; in-sample evaluation is computed but not used for selection (only OOS metric is used); purged/embargo gaps prevent lookahead between IS/OOS. Next: P4-T1 risk gate.
+
+### وضعیت اجرای P4-T1 (۲۰۲۶-۱۲-۱۴)
+
+- P4-T1 completed: `services/risk/gates.py` defines `RiskConfig`, `AccountState`, `RiskViolation`, and `check_risk` with four independent gates:
+  - max account risk (trade risk as % of equity)
+  - max trade risk (single trade risk as % of equity)
+  - max open positions (hard count limit)
+  - max drawdown (current drawdown % vs limit)
+- Returns `None` when all checks pass; returns `RiskViolation` with `violation`, `limit`, `current`, and `message` on first failure.
+- `test_risk_gates.py` (6 tests): allowed within limits, blocked on account risk, blocked on trade risk, blocked on max positions, blocked on drawdown, zero equity returns None.
+- Commit `758ce04`.
+- Scope note: pure service; no API/DB; trade risk amount is a float input; equity=0 returns None (no check). Next: P4-T2 execution gate.
 
 #### P3-T5 — اعمال تغییرات و حفظ ریسک/خروج
 - **زمان:** ۱۵ دقیقه
@@ -847,8 +859,8 @@ docs/{adr,runbook.md,architecture.md}
 - `test_backtest_api.py` (5 tests): successful run with trade/curve/assumptions, no-bars explicit 422, external signals recorded/used, invalid cost 422, and missing strategy 404.
 - `test_strategy_api.py` now has an autouse DB fixture; `test_backtest_api.py` uses a separate `get_backtest_db` dependency so the two suites cannot share a table. Commit `3395b85` for the isolation fix.
 - Commit `94fd1ac`.
-- Scope note: synchronous request execution, no authentication, and only basic summary metrics; P3-T1 added metrics, P3-T2 added export, P3-T3 added deletion, and P3-T4 added walk-forward optimization; risk/execution/auth are P4+. Migration 0003 verified on SQLite (Postgres 0003 not run). Next: P4-T1 risk gate.
+- Scope note: synchronous request execution, no authentication, and only basic summary metrics; P3-T1 added metrics, P3-T2 added export, P3-T3 added deletion, P3-T4 added walk-forward optimization, and P4-T1 added risk gates; execution/auth/live are P4-T2+. Migration 0003 verified on SQLite (Postgres 0003 not run). Next: P4-T2 execution gate.
 
 ### یادداشت اجرا
 
-این برنامه از P0، P1، P2-T1، P2-T2، P2-T3، P2-T4، P2-T5، P3-T1، P3-T2، P3-T3 و P3-T4 اجرا و مستند شد. تست واحد 55 سبز. از P4-T1 با TDD/commit ادامه بده؛ گیت ریسک/اجرا و SL/TP هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
+این برنامه از P0، P1، P2-T1، P2-T2، P2-T3، P2-T4، P2-T5، P3-T1، P3-T2، P3-T3، P3-T4 و P4-T1 اجرا و مستند شد. تست واحد 61 سبز. از P4-T2 با TDD/commit ادامه بده؛ گیت اجرا/لایو و SL/TP هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
