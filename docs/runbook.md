@@ -1,16 +1,16 @@
-# Runbook (مقدماتی P0)
+# Runbook (P0/P1)
 
 - **تاریخ:** ۲۰۲۶-۱۲-۱۴
-- **وضعیت:** P0 foundation. هیچ کد ترید/اجرا زنده‌ای نیست؛ پیشفرض paper-only.
+- **وضعیت:** P0 foundation و P1 (schema/whitelist/ingest/sync API)؛ هیچ کد ترید/اجرا زنده‌ای نیست؛ پیشفرض paper-only.
 - **مرجع:** `docs/architecture.md`، `docs/adr/0001-mt5-adapter.md`، پلن.
 
 ## ۱. وضعیت فعلی/چکلیست آنی
 
 - حالت: paper-only؛ live approval خاموش/غیرفعال؛ استراتژیهای فعال: هیچ (تا P2/P7).
-- API: `/health` → 200؛ `/ready` → 503 با پیشفرض DB بدون اعتبار؛ 200 با SQLite موقت (smoke).
-- تست فعلی: 3 تست health/ready (fake ping). Integration MT5/واقعی: not verified.
-- آخرین sync: ندارد. پوزیشن باز: ندارد. بکاپ: ندارد (P9).
-- داده/دیتابیس: `.env` ساخته نشده؛ `DATABASE_URL` پیشفرض با `CHANGE_ME` است.
+- API: `/health` → 200؛ `/ready` → 503 با پیشفرض DB بدون اعتبار؛ 200 با SQLite موقت (smoke). `/api/symbols`، `POST /api/sync/bars`، `GET /api/data/status` فعال‌اند (adapter پیش‌فرض FakeMT5).
+- تست فعلی: 18 تست واحد (health/migration/fake/whitelist/time/ingest bounds/upsert/sync)؛ integration MT5/واقعی: not verified.
+- آخرین sync: ندارد (پس از ساخت API؛ اجرای دستی با FakeMT5 در تست است). پوزیشن باز: ندارد. بکاپ: ندارد (P9).
+- داده/دیتابیس: `.env` ساخته نشده؛ `DATABASE_URL` پیش‌فرض با `CHANGE_ME` است.
 
 ## ۲. پیشنیازها
 
@@ -77,14 +77,30 @@ curl http://127.0.0.1:8000/ready
 - `/ready`: با DB/پینگ موفق 200 `{"status":"ready"}`؛ با خطای DB 503 `not_ready`. 200 کاذب نباید باشد.
 - اگر `/ready` 503: `DATABASE_URL`/خدمت PostgreSQL/رمز/پورت/مسیر را بررسی کن؛ لاگ API/uvicorn.
 
+## ۵.۱ API همگام‌سازی دستی
+
+```powershell
+curl -X POST http://127.0.0.1:8000/api/sync/bars `
+  -H "Content-Type: application/json" `
+  -d "{\"symbol\":\"EURUSD\",\"timeframe\":\"M1\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-01T00:03:00Z\",\"offset_seconds\":0}"
+
+curl "http://127.0.0.1:8000/api/data/status?symbol=EURUSD&timeframe=M1"
+```
+
+- `POST /api/sync/bars` با `symbol/timeframe/start/end/offset_seconds` داده را می‌خواند، تبدیل سرورزمان→UTC می‌کند، bars را upsert می‌کند و watermark را بعد از commit داده به‌روز می‌کند. پاسخ `status/bars/last_utc/error/correlation_id` دارد؛ نماد/محدوده نامعتبر 422 و ردیف `data_sync_state` با `status=error` ثبت می‌شود.
+- `GET /api/data/status` با فیلترهای اختیاری `symbol/timeframe` freshness، آخرین موفقیت، تعداد کندل و خطا را نشان می‌دهد.
+- Adapter پیش‌فرض `FakeMT5` است (دادهٔ ثابت)؛ برای MT5 واقعی/دمو integration جدا و با ترمینال/حساب تست شود. نمونه‌های بالا با FakeMT5 معتبرند، نه شاهد اتصال واقعی.
+- لاگ‌ها `correlation_id` دارند؛ برای پیگیری همان id در لاگ/پاسخ استفاده کن.
+
 ## ۶. تست/لینت
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest backend/tests -q
+.\.venv\Scripts\python.exe -m pytest backend/tests -q -m "not integration"
+.\.venv\Scripts\python.exe -m pytest backend/tests -q -m integration
 .\.venv\Scripts\python.exe -m ruff check backend/app backend/tests
 ```
 
-- تستها hermetic/DB موقت و FakeMT5؛ هیچ تستی به DB زنده/وام/حساب زنده وصل نشود.
+- تست‌ها hermetic/DB موقت و FakeMT5؛ هیچ تستی به DB زنده/وام/حساب زنده وصل نشود.
 - integration MT5 جدا: `RUN_MT5_INTEGRATION=1` و دمو/آزمایشی؛ بدون ترمینال/حساب → skipped/block با دلیل، نه سبز جعلی.
 
 ## ۷. MT5/integration
