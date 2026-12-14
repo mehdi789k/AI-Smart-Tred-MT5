@@ -1,7 +1,7 @@
 # برنامه اجرایی: پلتفرم ترید هوشمند MetaTrader 5
 
 - **تاریخ:** ۲۰۲۶-۱۲-14
-- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی)، P2-T4 (API استراتژی/نسخهها)، P2-T5 (پایداری اجرای بکتست) و P3-T1 (متریکهای بکتست) تکمیل شد؛ تستهای واحد 46 سبز؛ integration MT5 واقعی/لایو تست نشده.
+- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی)، P2-T4 (API استراتژی/نسخهها)، P2-T5 (پایداری اجرای بکتست)، P3-T1 (متریکهای بکتست) و P3-T2 (خروجی CSV/JSON) تکمیل شد؛ تستهای واحد 49 سبز؛ integration MT5 واقعی/لایو تست نشده.
 - **مخاطب:** یک پیادهساز با صفر زمینه درباره این مخزن
 
 ## ۱. هدف
@@ -351,8 +351,16 @@ docs/{adr,runbook.md,architecture.md}
 - **زمان:** ۱۵ دقیقه
 - **کار:** `services/backtest/export.py`: CSV معاملات و JSON متریک/منحنی؛ آدرس دانلود در API. تست ساختار/فاصلهٔ فیلد و دیتای نمونه.
 - **تست:** `test_backtest_export.py` — CSV شامل ستونهای لازم (زمان/جهت/حجم/قیمت/سود/R) و قابل پارس؛ JSON شامل assumptions.
-- **اعتبارسنجی:** `pytest backend/tests/test_backtest_export.py -q` → `1 passed`.
-- **Commit:** `feat: add backtest CSV/JSON export`
+- **اعتبارسنجی:** `pytest backend/tests/test_backtest_export.py -q` → `3 passed`؛ suite کامل 49 passed.
+- **Commit:** `feat: add backtest CSV/JSON export API` (`5466ff9`).
+
+### وضعیت اجرای P3-T2 (۲۰۲۶-۱۲-۱۴)
+
+- P3-T2 completed: `services/backtest/export.py` provides CSV trades (including `size`, `contract_size`, costs, net PnL, and `r_multiple`) and a JSON export with summary, assumptions, metrics, trades, and the equity curve.
+- `GET /api/backtests/{run_id}/export?format=csv|json` supports an optional `risk_per_trade` (positive); missing runs return 404.
+- `test_backtest_export.py` (3 tests): CSV columns/R values, JSON payload/equity curve, and missing-run 404.
+- Commit `5466ff9`.
+- Scope note: export is read-only from persisted run data; no download token, authentication, delete, optimization, or live-trading integration. Next: P3-T3 delete/optimization.
 
 #### P3-T3 — حذف بکتست
 - **زمان:** ۱۰ دقیقه
@@ -824,8 +832,8 @@ docs/{adr,runbook.md,architecture.md}
 - `test_backtest_api.py` (5 tests): successful run with trade/curve/assumptions, no-bars explicit 422, external signals recorded/used, invalid cost 422, and missing strategy 404.
 - `test_strategy_api.py` now has an autouse DB fixture; `test_backtest_api.py` uses a separate `get_backtest_db` dependency so the two suites cannot share a table. Commit `3395b85` for the isolation fix.
 - Commit `94fd1ac`.
-- Scope note: synchronous request execution, no delete/export, no authentication, and only basic summary metrics (`trade_count`, `win_rate`, `net_profit`, `final_equity`); P3-T1 adds the pure metrics service, while export/optimization are P3-T2+. Migration 0003 verified on SQLite (Postgres 0003 not run). Next: P3-T2 export.
+- Scope note: synchronous request execution, no delete, no authentication, and only basic summary metrics (`trade_count`, `win_rate`, `net_profit`, `final_equity`); P3-T1 added the pure metrics service and P3-T2 added read-only CSV/JSON export, while deletion/optimization are P3-T3+. Migration 0003 verified on SQLite (Postgres 0003 not run). Next: P3-T3 deletion.
 
 ### یادداشت اجرا
 
-این برنامه از P0، P1، P2-T1، P2-T2، P2-T3، P2-T4، P2-T5 و P3-T1 اجرا و مستند شد. تست واحد 46 سبز. از P3-T2 با TDD/commit ادامه بده؛ خروجی/حذف/بهینهسازی و SL/TP هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
+این برنامه از P0، P1، P2-T1، P2-T2، P2-T3، P2-T4، P2-T5، P3-T1 و P3-T2 اجرا و مستند شد. تست واحد 49 سبز. از P3-T3 با TDD/commit ادامه بده؛ حذف/بهینهسازی و SL/TP هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
