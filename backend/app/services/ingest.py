@@ -3,11 +3,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Protocol
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.adapters.mt5_client import MT5Client, Rate
+from app.adapters.mt5_client import Rate
 from app.core.timeutil import server_to_utc, utc_to_server
 from app.models.bar import Bar, DataSyncState
 from app.models.symbol import Symbol
@@ -15,6 +16,17 @@ from app.models.symbol import Symbol
 
 class IngestError(Exception):
     pass
+
+
+class RateSource(Protocol):
+    def copy_rates_range(
+        self,
+        symbol: str,
+        timeframe: str,
+        start: datetime,
+        end: datetime,
+    ) -> list[Rate]:
+        ...
 
 
 @dataclass(frozen=True)
@@ -51,6 +63,14 @@ def _ensure_utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
+def _as_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
 def _rate_to_utc(rate: Rate, offset_seconds: int) -> Rate:
     return Rate(
         time=server_to_utc(rate.time, offset_seconds),
@@ -79,7 +99,7 @@ def _covers(
 
 
 def fetch_rates(
-    api: MT5Client,
+    api: RateSource,
     symbol: str,
     timeframe: str,
     start_utc: datetime,
@@ -232,7 +252,7 @@ def _fail(
 
 def ingest_bars(
     db: Session,
-    api: MT5Client,
+    api: RateSource,
     symbol: str,
     timeframe: str,
     start_utc: datetime,
@@ -265,7 +285,7 @@ def ingest_bars(
     try:
         state = _get_state(db, symbol_row.id, timeframe)
         observed = [rate.time for rate in rates]
-        previous = state.last_utc
+        previous = _as_utc(state.last_utc)
         candidates = [value for value in [previous, *observed] if value is not None]
         state.last_utc = max(candidates)
         state.last_success_at = datetime.now(UTC)
