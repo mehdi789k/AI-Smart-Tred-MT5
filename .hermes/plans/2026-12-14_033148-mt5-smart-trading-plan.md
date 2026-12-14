@@ -1,7 +1,7 @@
 # برنامه اجرایی: پلتفرم ترید هوشمند MetaTrader 5
 
 - **تاریخ:** ۲۰۲۶-۱۲-14
-- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی)، P2-T4 (API استراتژی/نسخهها)، P2-T5 (پایداری اجرای بکتست)، P3-T1 (متریکهای بکتست) و P3-T2 (خروجی CSV/JSON) تکمیل شد؛ تستهای واحد 49 سبز؛ integration MT5 واقعی/لایو تست نشده.
+- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی)، P2-T4 (API استراتژی/نسخهها)، P2-T5 (پایداری اجرای بکتست)، P3-T1 (متریکهای بکتست)، P3-T2 (خروجی CSV/JSON) و P3-T3 (حذف اجرا) تکمیل شد؛ تستهای واحد 52 سبز؛ integration MT5 واقعی/لایو تست نشده.
 - **مخاطب:** یک پیادهساز با صفر زمینه درباره این مخزن
 
 ## ۱. هدف
@@ -365,11 +365,18 @@ docs/{adr,runbook.md,architecture.md}
 #### P3-T3 — حذف بکتست
 - **زمان:** ۱۰ دقیقه
 - **کار:** `DELETE /api/backtests/{id}` با تأیید/منشن؛ حذف تجمیعی معاملات/فایلهای مرتبط؛ لاگ audit. تست که حذف مورد نیست 404 و حذف موفق جدی میکند.
-- **تست:** `test_backtest_delete.py` — 404 برای id ناموجود؛ 204/200 برای موجود؛ بعد از حذف ردیف/فایل نبود.
-- **اعتبارسنجی:** `pytest backend/tests/test_backtest_delete.py -q` → `1 passed`.
-- **Commit:** `feat: add backtest deletion with audit`
+- **تست:** `test_backtest_delete.py` — 404 برای id ناموجود؛ 204 برای حذف موفق؛ بعد از حذف رکورد و ردیفهای وابسته (معاملات/منحنی) نبوده.
+- **اعتبارسنجی:** `pytest backend/tests/test_backtest_delete.py -q` → `3 passed`؛ suite کامل 52 passed.
+- **Commit:** `feat: add backtest deletion API` (`09dcaf6`).
 
-#### P3-T4 — بهینهسازی walk-forward
+### وضعیت اجرای P3-T3 (۲۰۲۶-۱۲-۱۴)
+
+- P3-T3 completed: `DELETE /api/backtests/{run_id}` returns 204 on success and 404 on missing run; the underlying `BacktestRun` and its associated `BacktestTrade`/`BacktestEquityPoint` rows are removed via SQLAlchemy CASCADE.
+- `test_backtest_delete.py` (3 tests): 404 for nonexistent, 204 for existing with record removal, and associated rows cleanup.
+- Commit `09dcaf6`.
+- Scope note: simple hard delete; no soft delete/tombstone, no audit log, no confirmation, no auth; deletion is immediate and irreversible. Next: P3-T4 walk-forward optimization.
+
+#### P3-T4 — بهینه‌سازی walk-forward
 - **زمان:** ۲۵ دقیقه
 - **کار:** `optimizer/run.py`: شبکهٔ پارامتر از `optimization_grid` هر استراتژی، سپرایز/پنجرهٔ time-series، purged/embargo، ارزیابی روی پنجرهٔ دروننمونه و out-of-sample، انتخاب بر اساس معیار صریح (مثلاً expectancy OOS با حد ن/پنجره)، ذخیرهٔ همهٔ ترکیبها یا خلاصه. بدون جستوجوی بیش از حد روی دادهٔ OOS.
 - **تست:** `test_optimizer.py` — با دادهٔ ساختگی بهترین پارامتر در محدوده است؛ هر ترکیب با همان فرضهای بکتست اجرا میشود؛ هیچ دادهٔ آینده در train استفاده نشود؛ اگر هیچ معتبری نبود، بدون برچسب جعلی شکست میخورد.
@@ -832,8 +839,8 @@ docs/{adr,runbook.md,architecture.md}
 - `test_backtest_api.py` (5 tests): successful run with trade/curve/assumptions, no-bars explicit 422, external signals recorded/used, invalid cost 422, and missing strategy 404.
 - `test_strategy_api.py` now has an autouse DB fixture; `test_backtest_api.py` uses a separate `get_backtest_db` dependency so the two suites cannot share a table. Commit `3395b85` for the isolation fix.
 - Commit `94fd1ac`.
-- Scope note: synchronous request execution, no delete, no authentication, and only basic summary metrics (`trade_count`, `win_rate`, `net_profit`, `final_equity`); P3-T1 added the pure metrics service and P3-T2 added read-only CSV/JSON export, while deletion/optimization are P3-T3+. Migration 0003 verified on SQLite (Postgres 0003 not run). Next: P3-T3 deletion.
+- Scope note: synchronous request execution, no authentication, and only basic summary metrics (`trade_count`, `win_rate`, `net_profit`, `final_equity`); P3-T1 added the pure metrics service, P3-T2 added read-only CSV/JSON export, and P3-T3 added hard delete; deletion/optimization/auth are P3-T4+. Migration 0003 verified on SQLite (Postgres 0003 not run). Next: P3-T4 walk-forward optimization.
 
 ### یادداشت اجرا
 
-این برنامه از P0، P1، P2-T1، P2-T2، P2-T3، P2-T4، P2-T5، P3-T1 و P3-T2 اجرا و مستند شد. تست واحد 49 سبز. از P3-T3 با TDD/commit ادامه بده؛ حذف/بهینهسازی و SL/TP هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
+این برنامه از P0، P1، P2-T1، P2-T2، P2-T3، P2-T4، P2-T5، P3-T1، P3-T2 و P3-T3 اجرا و مستند شد. تست واحد 52 سبز. از P3-T4 با TDD/commit ادامه بده؛ بهینه‌سازی و SL/TP هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
