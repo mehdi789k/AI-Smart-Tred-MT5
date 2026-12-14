@@ -37,6 +37,9 @@ def test_migrations_create_schema_unique_and_roundtrip(tmp_path: Path) -> None:
         "data_sync_state",
         "strategies",
         "strategy_versions",
+        "backtest_runs",
+        "backtest_trades",
+        "backtest_equity_points",
     } <= tables
 
     bar_constraints = {
