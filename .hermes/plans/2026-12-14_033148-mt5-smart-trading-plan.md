@@ -1,7 +1,7 @@
 # برنامه اجرایی: پلتفرم ترید هوشمند MetaTrader 5
 
 - **تاریخ:** ۲۰۲۶-۱۲-14
-- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده) و P2-T2 (contract size/هزینه) تکمیل شد؛ تستهای واحد 23 سبز؛ integration MT5 واقعی/لایو تست نشده.
+- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده)، P2-T2 (contract size/هزینه) و P2-T3 (registry/استراتژیهای بومی) تکمیل شد؛ تستهای واحد 30 سبز؛ integration MT5 واقعی/لایو تست نشده.
 - **مخاطب:** یک پیادهساز با صفر زمینه درباره این مخزن
 
 ## ۱. هدف
@@ -311,7 +311,7 @@ docs/{adr,runbook.md,architecture.md}
 - **زمان:** ۲۰ دقیقه
 - **کار:** `services/strategies/base.py` (`BaseStrategy`: `default_params`, `validate_params`, `warmup_bars`, `generate_signals`), `registry.py` با `@register`. چهار استراتژی بومی: SMA cross، RSI mean-reversion، MACD، Donchian breakout. خروجی: side/entry/stop/tp یا params، بدون hardcode نماد/قیمت. کلیدهای خروج (`stop_loss_atr`, `take_profit_atr`, `max_hold_bars`, `allow_short`) در facade/exit policy نگه داشته شوند، نه defaults خطرناک.
 - **تست:** `test_strategy_registry.py` — همهٔ registeredها warmup/validate معتبر؛ SMA روی سری صعودی سیگنال خرید میدهد؛ سری نزولی فروش/بلاک با `allow_short=false`. تست مقیاسپذیری: قیمت × k، هندسهٔ استاپ/تارگت ثابت میماند.
-- **اعتبارسنجی:** `pytest backend/tests/test_strategy_registry.py -q` → `2 passed` (حداقل).
+- **اعتبارسنجی:** `pytest backend/tests/test_strategy_registry.py -q` → `7 passed` (حداقل).
 - **Commit:** `feat: add strategy registry and four built-in strategies`
 
 #### P2-T4 — API استراتژی و نسخهگذاری
@@ -787,8 +787,17 @@ docs/{adr,runbook.md,architecture.md}
 - Commit `b5efedc`.
 - Scope note: intrabar SL/TP is still not wired; P2-T3 supplies strategy signals/exit policy. Costs are price-based spread/slippage scaled by contract size plus cash commission/swap per contract.
 - Evidence: full suite -> 23 passed; `ruff check` and `compileall` pass.
-- Next: P2-T3 strategy registry and built-in strategies.
+- Next: P2-T3 completed (see below); P2-T4 next.
+
+### وضعیت اجرای P2-T3 (۲۰۲۶-۱۲-۱۴)
+
+- P2-T3 completed: `services/strategies/base.py` and `registry.py` plus `sma.py`, `rsi.py`, `macd.py`, `donchian.py`; the registry contains four built-ins, validates defaults, and exposes warmup/signals.
+- `backend/tests/test_strategy_registry.py` (7 tests): four registered kinds, default validation, SMA rising buys, falling shorts blocked when `allow_short=false`, short allowed when enabled, price scaling preserves signals, invalid periods rejected, and all strategies return full-length signal series.
+- Commit `0341060`.
+- Scope note: SMA is a fast/slow regime filter, not a literal crossover event; strategy API/versions and persistence are P2-T4. Intrabar SL/TP remains unwired.
+- Evidence: full suite -> 30 passed; `ruff check` and `compileall` pass.
+- Next: P2-T4 strategy CRUD/metadata/versions and validation API.
 
 ### یادداشت اجرا
 
-این برنامه از P0، P1، P2-T1 و P2-T2 اجرا و مستند شد. تست واحد 23 سبز. از P2-T3 با TDD/commit ادامه بده؛ SL/TP هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
+این برنامه از P0، P1، P2-T1، P2-T2 و P2-T3 اجرا و مستند شد. تست واحد 30 سبز. از P2-T4 با TDD/commit ادامه بده؛ API استراتژی/نسخهها و SL/TP هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
