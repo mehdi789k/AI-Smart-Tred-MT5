@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 
 from app.adapters.mt5_client import (
     AccountInfo,
@@ -52,7 +52,13 @@ class FakeMT5:
         self._rates: dict[tuple[str, str], list[Rate]] = {
             ("EURUSD", "M1"): [
                 Rate(
-                    time=datetime(2026, 1, 1, 0, 0, tzinfo=UTC),
+                    time=datetime(
+                        2026,
+                        1,
+                        1,
+                        0,
+                        0,
+                    ),
                     open=1.1000,
                     high=1.1010,
                     low=1.0990,
@@ -60,7 +66,13 @@ class FakeMT5:
                     tick_volume=12,
                 ),
                 Rate(
-                    time=datetime(2026, 1, 1, 0, 1, tzinfo=UTC),
+                    time=datetime(
+                        2026,
+                        1,
+                        1,
+                        0,
+                        1,
+                    ),
                     open=1.1005,
                     high=1.1020,
                     low=1.1000,
@@ -68,7 +80,13 @@ class FakeMT5:
                     tick_volume=20,
                 ),
                 Rate(
-                    time=datetime(2026, 1, 1, 0, 2, tzinfo=UTC),
+                    time=datetime(
+                        2026,
+                        1,
+                        1,
+                        0,
+                        2,
+                    ),
                     open=1.1015,
                     high=1.1025,
                     low=1.1010,
@@ -78,7 +96,13 @@ class FakeMT5:
             ],
             ("EURUSD", "H1"): [
                 Rate(
-                    time=datetime(2025, 12, 31, 20, 0, tzinfo=UTC),
+                    time=datetime(
+                        2025,
+                        12,
+                        31,
+                        20,
+                        0,
+                    ),
                     open=1.0990,
                     high=1.1010,
                     low=1.0980,
@@ -86,7 +110,13 @@ class FakeMT5:
                     tick_volume=100,
                 ),
                 Rate(
-                    time=datetime(2025, 12, 31, 21, 0, tzinfo=UTC),
+                    time=datetime(
+                        2025,
+                        12,
+                        31,
+                        21,
+                        0,
+                    ),
                     open=1.1000,
                     high=1.1030,
                     low=1.0995,
@@ -96,7 +126,13 @@ class FakeMT5:
             ],
             ("XAUUSD", "M1"): [
                 Rate(
-                    time=datetime(2026, 1, 1, 0, 0, tzinfo=UTC),
+                    time=datetime(
+                        2026,
+                        1,
+                        1,
+                        0,
+                        0,
+                    ),
                     open=2000.00,
                     high=2010.00,
                     low=1990.00,
@@ -104,7 +140,13 @@ class FakeMT5:
                     tick_volume=7,
                 ),
                 Rate(
-                    time=datetime(2026, 1, 1, 0, 1, tzinfo=UTC),
+                    time=datetime(
+                        2026,
+                        1,
+                        1,
+                        0,
+                        1,
+                    ),
                     open=2005.00,
                     high=2015.00,
                     low=2002.00,
@@ -179,9 +221,7 @@ class FakeMT5:
 
     def positions_get(self, symbol: str | None = None) -> list[PositionInfo]:
         return [
-            position
-            for position in self._positions
-            if symbol is None or position.symbol == symbol
+            position for position in self._positions if symbol is None or position.symbol == symbol
         ]
 
     def terminal_info(self) -> TerminalInfo | None:

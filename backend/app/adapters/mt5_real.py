@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 import MetaTrader5 as mt5
@@ -175,7 +175,9 @@ class MT5Real:
         for row in rates:
             result.append(
                 Rate(
-                    time=datetime.fromtimestamp(float(row[0]), tz=UTC),
+                    time=datetime.fromtimestamp(
+                        float(row[0]),
+                    ),
                     open=float(row[1]),
                     high=float(row[2]),
                     low=float(row[3]),
@@ -201,9 +203,7 @@ class MT5Real:
                     symbol=order_symbol,
                     type=_int(getattr(order, "type", 0)),
                     volume=_float(getattr(order, "volume", 0.0)),
-                    price=_float(
-                        getattr(order, "price_open", getattr(order, "price", 0.0))
-                    ),
+                    price=_float(getattr(order, "price_open", getattr(order, "price", 0.0))),
                     comment=str(getattr(order, "comment", "")),
                 )
             )

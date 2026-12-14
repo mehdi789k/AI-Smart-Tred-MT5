@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 
 from app.adapters.fake_mt5 import FakeMT5
 
@@ -12,13 +12,43 @@ def test_fake_mt5_rates_account_positions_are_stable() -> None:
     rates = client.copy_rates_range(
         "EURUSD",
         "M1",
-        datetime(2026, 1, 1, 0, 0, tzinfo=UTC),
-        datetime(2026, 1, 1, 0, 3, tzinfo=UTC),
+        datetime(
+            2026,
+            1,
+            1,
+            0,
+            0,
+        ),
+        datetime(
+            2026,
+            1,
+            1,
+            0,
+            3,
+        ),
     )
     assert [rate.time for rate in rates] == [
-        datetime(2026, 1, 1, 0, 0, tzinfo=UTC),
-        datetime(2026, 1, 1, 0, 1, tzinfo=UTC),
-        datetime(2026, 1, 1, 0, 2, tzinfo=UTC),
+        datetime(
+            2026,
+            1,
+            1,
+            0,
+            0,
+        ),
+        datetime(
+            2026,
+            1,
+            1,
+            0,
+            1,
+        ),
+        datetime(
+            2026,
+            1,
+            1,
+            0,
+            2,
+        ),
     ]
     assert [rate.close for rate in rates] == [1.1005, 1.1015, 1.1020]
     assert rates[0].tick_volume == 12
@@ -26,8 +56,20 @@ def test_fake_mt5_rates_account_positions_are_stable() -> None:
     h1 = client.copy_rates_range(
         "EURUSD",
         "H1",
-        datetime(2025, 12, 31, 19, 0, tzinfo=UTC),
-        datetime(2025, 12, 31, 22, 0, tzinfo=UTC),
+        datetime(
+            2025,
+            12,
+            31,
+            19,
+            0,
+        ),
+        datetime(
+            2025,
+            12,
+            31,
+            22,
+            0,
+        ),
     )
     assert len(h1) == 2
 
