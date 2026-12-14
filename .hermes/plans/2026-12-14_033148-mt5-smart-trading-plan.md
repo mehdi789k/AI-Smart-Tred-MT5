@@ -1,7 +1,7 @@
 # برنامه اجرایی: پلتفرم ترید هوشمند MetaTrader 5
 
 - **تاریخ:** ۲۰۲۶-۱۲-14
-- **وضعیت:** P0 و P1 تکمیل شد (ساختار/env/config/health/ADR/architecture/runbook/تحویل ۲۷ نیازمندی؛ مدل/schema/whitelist/ingest/sync API). تستهای واحد 18 سبز؛ integration MT5 واقعی/لایو تست نشده.
+- **وضعیت:** P0، P1 و P2-T1 (موتور بکتست بدون نگاه به آینده) تکمیل شد؛ تستهای واحد 21 سبز؛ integration MT5 واقعی/لایو تست نشده.
 - **مخاطب:** یک پیادهساز با صفر زمینه درباره این مخزن
 
 ## ۱. هدف
@@ -266,7 +266,7 @@ docs/{adr,runbook.md,architecture.md}
 
 #### P1-T5 — ماشین زمانی و دریافت کندل
 - **زمان:** ۲۰ دقیقه
-- **کار:** `core/timeutil.py` با `server_to_utc`, `utc_to_server` و `calibrate_offset`. `services/ingest.py` تابع `fetch_rates(api, symbol, tf, start_utc, end_utc, offset)`: تبدیل پنجره، فراخوانی `copy_rates_range`، ساخت DataFrame، تبدیل زمان، بررسی مرزها، برگرداندن داده/خطا. اگر مرز نخواند، پنجره را جابهجا و دوباره (حداکثر ۲ بار)؛ اگر هنوز مشکل بود، `unknown` لاگ.
+- **کار:** `core/timeutil.py` با `server_to_utc`, `utc_to_server` و `calibrate_offset`. `services/ingest.py` تابع `fetch_rates(api, symbol, tf, start_utc, end_utc, offset)`: تبدیل پنجره، فراخوانی `copy_rates_range`، ساخت لیست/داده، تبدیل زمان، بررسی مرزها، برگرداندن داده/خطا. اگر مرز نخواند، پنجره را جابهجا و دوباره (حداکثر ۲ بار)؛ اگر هنوز مشکل بود، `unknown` لاگ.
 - **تست:** `test_timeutil.py` و `test_ingest_bounds.py` با FakeMT5: دادهٔ سرورزمان با offset واقعی، تبدیل درست؛ فراخوانی با پنجرهٔ نادرست بازبینی میشود. یک تست «بدون تبدیل، زمان غلط» را بگذار تا خطا آشکار شود.
 - **اعتبارسنجی:**
   ```powershell
@@ -297,7 +297,7 @@ docs/{adr,runbook.md,architecture.md}
 - **زمان:** ۲۰ دقیقه
 - **کار:** `services/backtest/engine.py`: بارگذاری کندلها به ترتیب `utc_time`، حلقهٔ کندل به کندل، سیگنال در پایان کندل `t`، پر شدن در بازگشایی `t+1` (یا فرض صریح دیگر)، مدیریت پوزیشن/SL/TP با فرض محافظهکارانه. خروجی: معاملات، منحنی حقوق، metrics خام. هیچ دسترسی به دادهٔ آینده در محاسبهٔ سیگنال نباشد.
 - **تست:** `test_backtest_no_lookahead.py` — کندل آزمونهایی که در `t` سیگنال میدهد اما در `t+1` قیمت باز با فاصلهٔ معنادار فرق دارد؛ ورودی باید `t+1 open` باشد، نه `t close`. یک تست با سیگنال صفر = هیچ معاملهای.
-- **اعتبارسنجی:** `pytest backend/tests/test_backtest_no_lookahead.py -q` → `1 passed`.
+- **اعتبارسنجی:** `pytest backend/tests/test_backtest_no_lookahead.py -q` → `3 passed`.
 - **Commit:** `feat: add bar-based backtest engine with no-lookahead entry`
 
 #### P2-T2 — هزینه، حجم، contract size و پرچمهای ورود/خروج
@@ -767,10 +767,19 @@ docs/{adr,runbook.md,architecture.md}
   - T6: `ingest_bars` with dialect upsert, data commit before state/watermark, error leaves watermark unchanged; `test_ingest_upsert.py` covers duplicate/new bar/failure.
   - T7: `POST /api/sync/bars` and `GET /api/data/status`, correlation-id logs, `test_sync_api.py` success/invalid range/unknown symbol.
 - Commits: `df894b3` schema, `b5badcf` fake adapter, `b541be4` real adapter, `21c8efd` whitelist, `bace7dd` time/range, `843a788` upsert/watermark, `413bfb7` sync API.
-- Evidence: `pytest backend/tests -q -m "not integration"` -> 18 passed; `ruff check backend/app backend/tests backend/migrations` -> all checks passed; `compileall` ok. Integration MT5 remains not verified (no terminal/account in this environment).
+- Evidence: `pytest backend/tests -q -m "not integration"` -> 21 passed; `ruff check backend/app backend/tests backend/migrations` -> all checks passed; `compileall` ok. Integration MT5 remains not verified (no terminal/account in this environment).
 - P1 files: `backend/app/{core/timeutil.py,services/ingest.py,services/whitelist.py,api/routes/sync.py,api/routes/symbols.py,schemas/sync.py,schemas/symbol.py}` and tests `test_timeutil.py`, `test_ingest_bounds.py`, `test_ingest_upsert.py`, `test_sync_api.py`.
-- Next: P2 (backtest engine with no-lookahead) with TDD and commits.
+- Next: P2-T1 completed (see below); P2-T2 next.
+
+### وضعیت اجرای P2-T1 (۲۰۲۶-۱۲-۱۴)
+
+- P2-T1 core completed: `services/backtest/engine.py` sorts bars with their signals, executes entries/exits at the next bar open, liquidates at the final close, and returns trades/equity/final equity with explicit assumptions. Signals are precomputed from closed-bar data; no future bar is used for a fill.
+- `backend/tests/test_backtest_no_lookahead.py` (3 tests): entry uses `t+1 open` (200) instead of signal-bar close (100); zero signals produce no trades; a signal on the last bar cannot fill a future bar.
+- Commit `8746175`.
+- Scope note: costs/contract size and SL/TP are not wired yet; P2-T2 adds costs/contract size and explicit exit assumptions, P2-T3 supplies strategy signals/exit policy. The engine uses a 1-unit position and no costs, stated in `assumptions`.
+- Evidence: full suite -> 21 passed; `ruff check` and `compileall` pass.
+- Next: P2-T2 costs, contract size, and explicit exit/entry flags.
 
 ### یادداشت اجرا
 
-این برنامه از P0 و P1 اجرا و مستند شد. P1-T1..T7 با TDD/commit تمام شد؛ تست واحد 18 سبز. از P2 با TDD/commit شروع کن. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
+این برنامه از P0، P1 و core P2-T1 اجرا و مستند شد. تست واحد 21 سبز. از P2-T2 با TDD/commit ادامه بده؛ SL/TP و هزینهها هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
