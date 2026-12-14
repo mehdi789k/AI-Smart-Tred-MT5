@@ -59,6 +59,14 @@ def get_run(run_id: int, db: DbSession) -> BacktestRunDetail:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@router.delete("/{run_id}", status_code=204)
+def delete_run(run_id: int, db: DbSession) -> None:
+    try:
+        backtest_service.delete_run(db, run_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 def _engine_trade(trade: BacktestTradeResponse) -> BacktestTrade:
     return BacktestTrade(
         side=trade.side,

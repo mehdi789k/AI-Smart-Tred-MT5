@@ -296,3 +296,11 @@ def get_run(db: Session, run_id: int) -> BacktestRunDetail:
     if run is None:
         raise LookupError(run_id)
     return _detail(run)
+
+
+def delete_run(db: Session, run_id: int) -> None:
+    run = db.get(BacktestRun, run_id)
+    if run is None:
+        raise LookupError(run_id)
+    db.delete(run)
+    db.commit()
