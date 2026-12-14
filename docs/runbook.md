@@ -1,0 +1,130 @@
+# Runbook (مقدماتی P0)
+
+- **تاریخ:** ۲۰۲۶-۱۲-۱۴
+- **وضعیت:** P0 foundation. هیچ کد ترید/اجرا زنده‌ای نیست؛ پیشفرض paper-only.
+- **مرجع:** `docs/architecture.md`، `docs/adr/0001-mt5-adapter.md`، پلن.
+
+## ۱. وضعیت فعلی/چکلیست آنی
+
+- حالت: paper-only؛ live approval خاموش/غیرفعال؛ استراتژیهای فعال: هیچ (تا P2/P7).
+- API: `/health` → 200؛ `/ready` → 503 با پیشفرض DB بدون اعتبار؛ 200 با SQLite موقت (smoke).
+- تست فعلی: 3 تست health/ready (fake ping). Integration MT5/واقعی: not verified.
+- آخرین sync: ندارد. پوزیشن باز: ندارد. بکاپ: ندارد (P9).
+- داده/دیتابیس: `.env` ساخته نشده؛ `DATABASE_URL` پیشفرض با `CHANGE_ME` است.
+
+## ۲. پیشنیازها
+
+- Windows 11؛ Python 3.13/3.14 (این محیط 3.14.10؛ `MetaTrader5==5.0.6231` cp314 نصب شد).
+- PostgreSQL 18 محلی (در دسترس روی `localhost:5432`) با کاربر/دیتابیس/رمز.
+- ترمینال MT5 ویندوز (برای integration واقعی/دمو)؛ ترمینال باز/ورودشده.
+- Node 24/npm 11 (برای web؛ بعد از P8).
+- Docker اختیاری؛ daemon فعلی فعال نیست (PostgreSQL محلی استفاده میشود).
+
+## ۳. نصب/تنظیم
+
+```powershell
+cd "D:\Nojom mali\robat metatreder5\AI Smart Tred MT5"
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -U pip
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+Copy-Item .env.example .env
+```
+
+- `DATABASE_URL`/رمز PostgreSQL/مسیر MT5/حساب (اگر integration) را در `.env` پر کن. `.env` git نیست.
+- اگر `MetaTrader5` روی پایتون/ویندوز نصب نشد: `[mt5]` extra/نسخهٔ سازگار/پایتون 3.13 را بررسی کن.
+- سرویس/دیتابیس PostgreSQL را روشن/آماده کن. ساخت دیتابیس/کاربر با مدیر DB یا دستور اضاءت مرکزی (بعدی).
+- Alembic/migrations تا P1/P0-T5 نهایی نشده؛ `alembic upgrade head` را فقط بعد از setup migrations و backup/راستیآزمایی اجرا کن.
+
+## ۴. شروع/توقف
+
+API (پنجره/پروسيس جدا):
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload
+```
+
+Worker/اسکدولر (پس از پیادهسازی P1+):
+
+```powershell
+.\.venv\Scripts\python.exe -m workers.scheduler
+```
+
+Web (پس از P8):
+
+```powershell
+npm install
+npm run dev --prefix web
+```
+
+توقف API (ویندوز):
+
+```powershell
+taskkill /PID <pid> /F
+netstat -ano | findstr :8000
+```
+
+- اگر پورت اشغال شد: PID را از `netstat`/Task Manager پیدا و توقف کن؛ `winerror 10048` یعنی پورت مبهم/اشغال است.
+- Health فقط API را نشان میدهد؛ scheduler/worker را جدا بررسی کن (log/last_run/cycle events).
+
+## ۵. Health/Ready
+
+```powershell
+curl http://127.0.0.1:8000/health
+curl http://127.0.0.1:8000/ready
+```
+
+- `/health`: بدون DB؛ 200 `{"status":"ok"}`.
+- `/ready`: با DB/پینگ موفق 200 `{"status":"ready"}`؛ با خطای DB 503 `not_ready`. 200 کاذب نباید باشد.
+- اگر `/ready` 503: `DATABASE_URL`/خدمت PostgreSQL/رمز/پورت/مسیر را بررسی کن؛ لاگ API/uvicorn.
+
+## ۶. تست/لینت
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest backend/tests -q
+.\.venv\Scripts\python.exe -m ruff check backend/app backend/tests
+```
+
+- تستها hermetic/DB موقت و FakeMT5؛ هیچ تستی به DB زنده/وام/حساب زنده وصل نشود.
+- integration MT5 جدا: `RUN_MT5_INTEGRATION=1` و دمو/آزمایشی؛ بدون ترمینال/حساب → skipped/block با دلیل، نه سبز جعلی.
+
+## ۷. MT5/integration
+
+- ترمینال MT5 ویندوز را باز/ورود کن؛ برای integration دمو/مقدار کوچک.
+- `MetaTrader5` فقط روی ویندوز و با ترمینال/پروسهٔ سازگار کار میکند؛ کانتینر ساده نیست.
+- API/داشبورد نباید مستقیماً ترمینال/سفارش زنده بفرستند؛ writer/worker/gate.
+- اگر `initialize()`/داده/همترازی شکست خورد: ADR 0001/لاگ `last_error`/آزمایش دمو؛ نتیجه را «not verified»/skip گزارش کن، نه سبز.
+
+## ۸. بکاپ/رستور (پس از P9)
+
+- full/section، manifest/checksum/scope/retention؛ manual/scheduled از یک تابع retention.
+- restore پیشفرض staging/موقت، validate (schema head/شمارش/checksum)، بعد production با تأیید/audit.
+- خطا = production دستنخورده؛ بدون staging/تأیید production رد.
+- بکاپ روی همان هاست کافی نیست؛ offsite/رمزنگاری/تست restore تصمیم/پیاده بعدی.
+
+## ۹. لاگ/پایش
+
+- structlog JSON/rotation، correlation id، فیلدهای سیگنال/سفارش/ریسک/همترازی؛ بدون راز/کد امنیتی/اطلاعات کارت.
+- جداول event/decision/order/risk/audit؛ viewer/filter/CSV/retention (P9).
+- متریک/هشدار: تازگی داده، صف/job، خطا، API p95، دیسک، سن بکاپ/restore (پس از پیادهسازی).
+
+## ۱۰. عیبیابی مقدماتی
+
+- `/ready` 503: DB/رمز/سرویس/پورت/`DATABASE_URL`.
+- API بالا نیست/پورت اشغال: `netstat`/PID/`taskkill`/لاگ.
+- MT5 initialize/داده: ترمینال/ورود/نسخه/بسته/مسیر/server time/نام نماد؛ integration دمو.
+- تست شکست: baseline/تست/فیکستر/integration skip؛ علت/فایل/تست؛ gate/تست را برای سبز حذف نکن.
+- دادهٔ کهنه/شکاف: freshness/sync/retry/backfill/overlap؛ watermark/کیفیت.
+- خطای Python 3.14/پکیج: نسخه/وheel/`MetaTrader5`/پایتون 3.13.
+
+## ۱۱. ایمنی/گیتها
+
+- paper-first؛ live فقط با approval/account/connection/policy/kill switch/تأیید سفارش/ریسک/Reconciliation.
+- هر timeout/خطای شبکه = unknown؛ همترازی قبل از failed/retry کور.
+- بکاپ/رستور production فقط staging/validate/تأیید/انسان.
+- تغییر رفتار/گیت/تست/ریسک با تست/مرور/commit جدا؛ سبز جعلی/حذف gate ممنوع.
+
+## ۱۲. بهروزرسانی runbook
+
+- بعد از هر فاز/تغییر عملیاتی: حالت/آستانه/command/مسیر/تست/build/بکاپ/integration/ناتیفای را بهروز کن.
+- دستورها/مسیرها با محیط واقعی (Python/DB/MT5/port) تطبیق داده شود؛ تاریخ/نسخه/اختیارها تصریح.
+- قبل از live: go-live checklist (paper مدت/OOS/ریسک/بکاپ/restore/لاگ/approval)؛ ناکافی => paper/disabled.
