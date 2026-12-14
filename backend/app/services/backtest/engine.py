@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
+from app.services.backtest.costs import CostModel, apply_costs
+
 Side = Literal["long", "short"]
 Signal = Literal["buy", "sell", "none"]
 
@@ -28,6 +30,9 @@ class BacktestTrade:
     exit_price: float
     bars_held: int
     gross_pnl: float
+    contract_size: float
+    costs: float
+    net_pnl: float
 
 
 @dataclass(frozen=True)
@@ -63,13 +68,19 @@ def _equity(position: _Position | None, realized: float, close: float) -> float:
     return 1.0 + realized + (position.entry_price - close)
 
 
-def _assumptions() -> dict[str, object]:
+def _assumptions(costs: CostModel) -> dict[str, object]:
     return {
         "signal_timing": "close_of_bar_t",
         "entry_fill": "next_bar_open",
         "exit_fill": "next_bar_open_or_final_close",
         "position_size": 1.0,
-        "costs": "none (P2-T2)",
+        "costs": {
+            "contract_size": costs.contract_size,
+            "spread": costs.spread,
+            "commission": costs.commission,
+            "swap": costs.swap,
+            "slippage": costs.slippage,
+        },
         "price_source": "bar.open/bar.close",
     }
 
@@ -77,11 +88,13 @@ def _assumptions() -> dict[str, object]:
 def run_backtest(
     bars: Sequence[BacktestBar],
     signals: Sequence[object],
+    costs: CostModel | None = None,
 ) -> BacktestResult:
     if len(bars) != len(signals):
         raise ValueError("bars and signals must have the same length")
+    cost_model = costs if costs is not None else CostModel()
     if not bars:
-        return BacktestResult((), (), 1.0, _assumptions())
+        return BacktestResult((), (), 1.0, _assumptions(cost_model))
 
     pairs = sorted(zip(bars, signals, strict=False), key=lambda pair: pair[0].time)
     ordered_bars = [bar for bar, _ in pairs]
@@ -96,14 +109,21 @@ def run_backtest(
     equity_curve: list[tuple[datetime, float]] = []
     pending: tuple[Literal["enter", "exit"], Side] | None = None
 
-    def close_position(exit_time: datetime, exit_price: float, exit_index: int) -> None:
+    def close_position(
+        exit_time: datetime,
+        exit_price: float,
+        exit_index: int,
+        cost_model: CostModel,
+    ) -> None:
         nonlocal position, realized
         if position is None:
             return
-        if position.side == "long":
-            gross_pnl = exit_price - position.entry_price
-        else:
-            gross_pnl = position.entry_price - exit_price
+        result = apply_costs(
+            position.side,
+            position.entry_price,
+            exit_price,
+            cost_model,
+        )
         trades.append(
             BacktestTrade(
                 side=position.side,
@@ -112,10 +132,13 @@ def run_backtest(
                 exit_time=exit_time,
                 exit_price=exit_price,
                 bars_held=exit_index - position.entry_index,
-                gross_pnl=gross_pnl,
+                gross_pnl=result.gross_pnl,
+                contract_size=cost_model.contract_size,
+                costs=result.costs,
+                net_pnl=result.net_pnl,
             )
         )
-        realized += gross_pnl
+        realized += result.net_pnl
         position = None
 
     for index, bar in enumerate(ordered_bars):
@@ -130,7 +153,7 @@ def run_backtest(
                     entry_index=index,
                 )
             else:
-                close_position(bar.time, bar.open, index)
+                close_position(bar.time, bar.open, index, cost_model)
 
         if index < len(ordered_bars) - 1:
             signal = ordered_signals[index]
@@ -147,12 +170,17 @@ def run_backtest(
         equity_curve.append((bar.time, _equity(position, realized, bar.close)))
 
     if position is not None:
-        close_position(ordered_bars[-1].time, ordered_bars[-1].close, len(ordered_bars) - 1)
+        close_position(
+            ordered_bars[-1].time,
+            ordered_bars[-1].close,
+            len(ordered_bars) - 1,
+            cost_model,
+        )
         equity_curve[-1] = (ordered_bars[-1].time, 1.0 + realized)
 
     return BacktestResult(
         trades=tuple(trades),
         equity_curve=tuple(equity_curve),
         final_equity=1.0 + realized,
-        assumptions=_assumptions(),
+        assumptions=_assumptions(cost_model),
     )
