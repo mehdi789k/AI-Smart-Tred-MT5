@@ -1,7 +1,7 @@
 # برنامه اجرایی: پلتفرم ترید هوشمند MetaTrader 5
 
 - **تاریخ:** ۲۰۲۶-۱۲-14
-- **وضعیت:** PLAN — هیچ کدی پیاده نشده؛ این تغییرات فقط مستند/مهارت/اجنت/لاگ/ابزار است، کد و تست تغییر نکرده.
+- **وضعیت:** P0 تکمیل شد (ساختار/env/config/health/ADR/architecture/runbook/تحویل ۲۷ نیازمندی). P1 شروع نشده. تستها 3 سبز؛ integration MT5 واقعی/Postgres اعتباری/لایو تست نشده.
 - **مخاطب:** یک پیادهساز با صفر زمینه درباره این مخزن
 
 ## ۱. هدف
@@ -742,6 +742,19 @@ docs/{adr,runbook.md,architecture.md}
 - هر release/فصل → مرور اسکیلهای کهنه/بیاستفاده، کارتهای همپوشان، SLO/آستانهها، مستندات، checker.
 - `python scripts/check_hermes_project.py` سبز؛ اگر کد/تست/مستند اجرایی تغییر کرده، suite/build کامل.
 
+## ۹. وضعیت اجرای P0 (۲۰۲۶-۱۲-۱۴)
+
+- P0-T1..T5 completed:
+  - T1: `git init`/main، ساختار پوشهها، `.gitignore`، README، `.env.example`، package markers، `.gitkeep`.
+  - T2: `pyproject.toml`، `.venv` با Python 3.14.10، dependencies dev، `MetaTrader5==5.0.6231` (cp314) import ok؛ `pip check` تمیز.
+  - T3: `core/config.py`، `core/db.py`، `main.py` (`/health`, `/ready`)، `test_health.py`؛ 3 تست سبز، ruff/compile سبز؛ smoke uvicorn: `/health` 200، `/ready` 503 با پیشفرض DB بدون اعتبار، `/ready` 200 با SQLite موقت.
+  - T4: `docs/adr/0001-mt5-adapter.md`؛ صفحات تخصصی 403 برای استخراج خودکار، ADR بر اساس صفحهٔ اصلی/نمونه؛ integration واقعی not verified.
+  - T5: `docs/architecture.md`، `docs/runbook.md`، `docs/requirements-traceability.md` (27/27 row)؛ checker 8 skills/7 agent cards/2 lessons OK.
+- Commits: `f3017a1` layout، `33367f0` Hermes ecosystem، `831d08a` Python metadata، `8039614` config/health، `8e749ae` architecture/runbook/traceability، `17e25b1` ADR.
+- Evidence: `pytest` 3 passed؛ `ruff check` pass؛ `compileall` ok؛ `pip check` clean؛ build wheel ok (`ai_smart_trade_mt5-0.1.0-py3-none-any.whl`)؛ smoke uvicorn 200/503/200؛ `check_hermes_project.py` OK (8/7/2).
+- Not verified: Postgres credentials/DB creation، real `initialize()`/orders، live trading، web build (no web code)، Docker daemon.
+- Next: P1 (DB/schema/whitelist/ingest) with TDD and commits.
+
 ### یادداشت اجرا
 
-این برنامه فقط است؛ اجرا شروع نمیشود. برای شروع، اول P0-T1..T5 و سپس P1-T1..T7 را با TDD و commit انجام بده. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
+این برنامه از P0 اجرا و مستند شد. از P1-T1..T7 با TDD/commit شروع کن. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
