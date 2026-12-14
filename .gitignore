@@ -1,0 +1,37 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node/web
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+
+# runtime/data/backups/logs
+data/
+backups/
+logs/
+*.sqlite
+*.sqlite3
+*.db
+
+# secrets/local
+.env
+.env.local
+*.pem
+*.key
+!*.pem.example
+
+# editors/OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

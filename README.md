@@ -1,0 +1,79 @@
+# AI Smart Trade MT5
+
+پلتفرمی برای جمعآوری دادهٔ انتخابی کاربر از MetaTrader 5، بکتست/بهینهسازی/یادگیری ماشین، امتیازدهی، مدیریت سرمایه و (در آینده) اجرای paper/live با کنترل ریسک و گیتهای تأیید.
+
+**وضعیت فعلی:** بنیان P0. هیچ کد ترید/اجرای زنده‌ای وجود ندارد. پیشفرض امن **paper-only** است؛ ترید زنده فقط با تأیید صریح/حساب/سیاست/مود و گیتهای مسیر سفارش.
+
+## شروع سریع (مقطع P0)
+
+1. محیط Python:
+   ```powershell
+   py -3.14 -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -U pip
+   .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+   ```
+   اگر بستهٔ `MetaTrader5` روی 3.14 نصب نشد، Python 3.13 را نصب و محیط را روی آن بساز (باید با ترمینال MT5 ویندوز ارتباط داشته باشد).
+2. نمونهٔ محیط:
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+   مقادیر `DATABASE_URL`/MT5 را با محیط خودت پر کن. `.env` در git نیست.
+3. Health (پس از نصب/کد):
+   ```powershell
+   .\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --reload
+   ```
+   سپس `http://127.0.0.1:8000/health` و `/ready`.
+4. تستها:
+   ```powershell
+   .\.venv\Scripts\python.exe -m pytest backend/tests -q
+   ```
+5. Web (پس از نصب/کد):
+   ```powershell
+   npm install
+   npm run dev --prefix web
+   ```
+
+> Docker در میزبان فعلی در دسترس نیست (daemon فعال نیست). PostgreSQL محلی روی `localhost:5432` در دسترس است. اگر Docker را ترجیح میدهی، daemon را روشن کن و سرویس PostgreSQL را با همان `DATABASE_URL` وصل کن.
+
+## ساختار
+
+```
+backend/
+  app/            # FastAPI، core/models/schemas/adapters/services/api
+  workers/        # کارگران/اسکدولر
+  tests/          # تستها (FakeMT5/DB موقت)
+  migrations/     # Alembic
+web/              # داشبورد React/TypeScript
+docs/             # plan/ADR/architecture/runbook/scaling/agents
+.hermes/          # plans/skills/agents/learning (sysname/هوش پروژه)
+scripts/          # ابزارهای اعتبارسنجی/کار
+```
+
+## ایمنی و محدودیتها
+
+- پیشفرض **paper-only**؛ بدون تست paper و گیت ریسک، هیچ مسیر زنده‌ای فعال نمیشود.
+- بکتست/تست پیشبینی است، نه شاهد عمل زنده.
+- `contract_size` بخشی از محاسبهٔ پول است؛ با خطای ۱۰۰ برابر، ریسک/سود ۱۰۰ برابر میشود.
+- کد سفارشی/پایتون آزاد فقط با ایزوله/opt-in و محدودیت؛ اجرا روی هاست برنامه = دسترسی جدی.
+- رازها/کد امنیتی/اطلاعات کارت در repo/لاگ/فرانت نباشد.
+- MT5/server time/timezone/DST/نام نماد و پسوند بروکر باید داده/تست کنترل شود، فرض نشود.
+
+## یادگیری و سازماندهی فایل
+
+- بعد از هر task/شکست/فاز: lesson در `.hermes/learning` با evidence/action.
+- ترویج/retire اسکیل/کارت اجنت: `.hermes/skills/project-evolution-loop/SKILL.md`.
+- سازماندهی فایل: `.hermes/skills/project-file-organization/SKILL.md`.
+- بررسی سازگاری: `python scripts/check_hermes_project.py`.
+- نقشهٔ اسکیل/اجنت: `docs/agent-ecosystem.md`.
+
+## مستندات
+
+- برنامهٔ اجرایی: `.hermes/plans/2026-12-14_033148-mt5-smart-trading-plan.md`
+- مقیاس/اجنت/بررسی پلن: `docs/scaling-and-agents.md`
+- اکوسیستم اسکیل/اجنت/یادگیری: `docs/agent-ecosystem.md`
+- ADRهای فنی: `docs/adr/`
+- عملیات: `docs/runbook.md`، `docs/architecture.md`
+
+## مجوز/دسترسی
+
+این پروژه اولیه تککاربر/میزی است؛ احراز هویت/نقش/scope از روز اول در طرح ریشه دارد. چندکاربر/چندحساب بعدی است و نیاز به تصمیم/اجرا جدا دارد.
