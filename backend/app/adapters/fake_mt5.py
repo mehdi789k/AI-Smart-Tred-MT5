@@ -29,6 +29,7 @@ class FakeMT5:
             "EURUSD": SymbolInfo(
                 name="EURUSD",
                 description="Fake Euro/US Dollar",
+                trade_mode=4,
                 contract_size=100000.0,
                 volume_min=0.01,
                 volume_max=100.0,
@@ -39,6 +40,7 @@ class FakeMT5:
             "XAUUSD": SymbolInfo(
                 name="XAUUSD",
                 description="Fake Gold Spot",
+                trade_mode=4,
                 contract_size=100.0,
                 volume_min=0.01,
                 volume_max=100.0,
