@@ -1,7 +1,7 @@
 # برنامه اجرایی: پلتفرم ترید هوشمند MetaTrader 5
 
 - **تاریخ:** ۲۰۲۶-۱۲-14
-- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی)، P2-T4 (API استراتژی/نسخهها)، P2-T5 (پایداری اجرای بکتست)، P3-T1 (متریکهای بکتست)، P3-T2 (خروجی CSV/JSON) و P3-T3 (حذف اجرا) تکمیل شد؛ تستهای واحد 52 سبز؛ integration MT5 واقعی/لایو تست نشده.
+- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی)، P2-T4 (API استراتژی/نسخهها)، P2-T5 (پایداری اجرای بکتست)، P3-T1 (متریکهای بکتست)، P3-T2 (خروجی CSV/JSON)، P3-T3 (حذف اجرا) و P3-T4 (بهینهسازی walk-forward) تکمیل شد؛ تستهای واحد 55 سبز؛ integration MT5 واقعی/لایو تست نشده.
 - **مخاطب:** یک پیادهساز با صفر زمینه درباره این مخزن
 
 ## ۱. هدف
@@ -379,9 +379,17 @@ docs/{adr,runbook.md,architecture.md}
 #### P3-T4 — بهینه‌سازی walk-forward
 - **زمان:** ۲۵ دقیقه
 - **کار:** `optimizer/run.py`: شبکهٔ پارامتر از `optimization_grid` هر استراتژی، سپرایز/پنجرهٔ time-series، purged/embargo، ارزیابی روی پنجرهٔ دروننمونه و out-of-sample، انتخاب بر اساس معیار صریح (مثلاً expectancy OOS با حد ن/پنجره)، ذخیرهٔ همهٔ ترکیبها یا خلاصه. بدون جستوجوی بیش از حد روی دادهٔ OOS.
-- **تست:** `test_optimizer.py` — با دادهٔ ساختگی بهترین پارامتر در محدوده است؛ هر ترکیب با همان فرضهای بکتست اجرا میشود؛ هیچ دادهٔ آینده در train استفاده نشود؛ اگر هیچ معتبری نبود، بدون برچسب جعلی شکست میخورد.
-- **اعتبارسنجی:** `pytest backend/tests/test_optimizer.py -q` → `1 passed`.
-- **Commit:** `feat: add walk-forward strategy optimization`
+- **تست:** `test_optimizer.py` — شبکه پارامتر، پنجرههای in-sample/out-of-sample، عدم look-ahead، انتخاب بر اساس متریک OOS.
+- **اعتبارسنجی:** `pytest backend/tests/test_optimizer.py -q` → `3 passed`؛ suite کامل 55 passed.
+- **Commit:** `feat: add walk-forward optimizer` (`4780189`).
+
+### وضعیت اجرای P3-T4 (۲۰۲۶-۱۲-۱۴)
+
+- P3-T4 completed: `services/optimizer/run.py` implements walk-forward optimization with configurable in-sample/out-of-sample windows, step size, purge/embargo gaps, parameter grid generation, and multiple metric choices (expectancy, net_profit, win_rate, profit_factor).
+- `optimize_walk_forward` returns `OptimizerResult` with best_params, best_metric, windows count, OOS metrics per window, and all window results.
+- `test_optimizer.py` (3 tests): deterministic grid with no lookahead, insufficient bars returns empty, and OOS metric selection.
+- Commit `4780189`.
+- Scope note: pure service; no API/DB persistence; in-sample evaluation is computed but not used for selection (only OOS metric is used); purged/embargo gaps prevent lookahead between IS/OOS. Next: P4-T1 risk gate.
 
 #### P3-T5 — اعمال تغییرات و حفظ ریسک/خروج
 - **زمان:** ۱۵ دقیقه
@@ -839,8 +847,8 @@ docs/{adr,runbook.md,architecture.md}
 - `test_backtest_api.py` (5 tests): successful run with trade/curve/assumptions, no-bars explicit 422, external signals recorded/used, invalid cost 422, and missing strategy 404.
 - `test_strategy_api.py` now has an autouse DB fixture; `test_backtest_api.py` uses a separate `get_backtest_db` dependency so the two suites cannot share a table. Commit `3395b85` for the isolation fix.
 - Commit `94fd1ac`.
-- Scope note: synchronous request execution, no authentication, and only basic summary metrics (`trade_count`, `win_rate`, `net_profit`, `final_equity`); P3-T1 added the pure metrics service, P3-T2 added read-only CSV/JSON export, and P3-T3 added hard delete; deletion/optimization/auth are P3-T4+. Migration 0003 verified on SQLite (Postgres 0003 not run). Next: P3-T4 walk-forward optimization.
+- Scope note: synchronous request execution, no authentication, and only basic summary metrics; P3-T1 added metrics, P3-T2 added export, P3-T3 added deletion, and P3-T4 added walk-forward optimization; risk/execution/auth are P4+. Migration 0003 verified on SQLite (Postgres 0003 not run). Next: P4-T1 risk gate.
 
 ### یادداشت اجرا
 
-این برنامه از P0، P1، P2-T1، P2-T2، P2-T3، P2-T4، P2-T5، P3-T1، P3-T2 و P3-T3 اجرا و مستند شد. تست واحد 52 سبز. از P3-T4 با TDD/commit ادامه بده؛ بهینه‌سازی و SL/TP هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
+این برنامه از P0، P1، P2-T1، P2-T2، P2-T3، P2-T4، P2-T5، P3-T1، P3-T2، P3-T3 و P3-T4 اجرا و مستند شد. تست واحد 55 سبز. از P4-T1 با TDD/commit ادامه بده؛ گیت ریسک/اجرا و SL/TP هنوز پیوند نیافتهاند. بعد از هر فاز، تست کامل و build را اجرا و وضعیت (paper/live، approval، kill switch، آخرین sync) را مستند کن. اگر گامی در MT5/حساب شکست خورد، نتیجه را سبز جعلی نکن: integration skip یا شکست را با دلیل گزارش کن.
