@@ -599,8 +599,10 @@ docs/{adr,runbook.md,architecture.md}
 - **زمان:** ۳۰ دقیقه
 - **کار:** `execution/orders.py` و `paper.py`: ساخت request بر اساس سیگنال/ریسک/تنظیمات؛ `order_check` قبل از ارسال زنده؛ market/limit/both (for both: limit با timeout و بعد market، با ریسک و لاگ)؛ مدیریت pending/تأیید/انصراف؛ paper با همان سیاست و پر کردن صوری با slippage/هزینه. وضعیتها: `intent/sent/unknown/filled/rejected/cancelled/closed`.
 - **تست:** `test_execution_paper.py` — سیگنال seeded روی آخرین کندل بسته ⇒ یک سفارش/معامله؛ SL/TP/مدت ماندگاری در trade ذخیره؛ سشن/روز غیرمنتظره ⇒ رد بدون ارسال؛ `max_trades_per_cycle` با denial شمارش نمیشود؟ (تصمیم صریح: attempts واقعی، نه denials) و slotها.
-- **اعتبارسنجی:** `pytest backend/tests/test_execution_paper.py -q` → `2 passed`.
-- **Commit:** `feat: add paper execution state machine with session/risk checks`
+- **اعتبارسنجی:** `pytest backend/tests/test_execution_paper.py -q` → پاس (۶ تست).
+- **Commit:** `TBD`.
+
+**وضعیت اجرا:** completed. migration 0013 adds `paper_orders` (status lifecycle, reject code/reason, broker_ref, filled_at, limit price) and `paper_trades` (entry/exit, SL/TP, max hold, contract_size, bars_held, gross/costs/net, open/closed). `backend/app/execution/orders.py` builds requests from the signal, settings and sizing result (`build_order_request`) and validates before any write (`validate_signal`): disabled settings, session/weekday/overnight, short when `allow_short` is false, and sizing rejection all return numeric codes (`disabled`, `outside_session`, `short_disabled`, sizing codes). `backend/app/execution/paper.py` executes the same path for paper: sizes with contract size/step/min/max, fills at the signal price plus adverse slippage, records slippage+commission costs, stores the open trade with SL/TP/max hold/contract size, and exposes `close_paper_trade` (gross/net/bars_held on exit) and `check_paper_exits` (SL/TP/max hold). `test_execution_paper.py` (6 tests) covers one filled order + one open trade with stored SL/TP/hold, rejection with no trade for an out-of-session bar, short rejection when disabled, TP close with correct gross/net and bars_held, SL close via `check_paper_exits`, and max-open-positions rejection while counting the rejected attempt. Scope: paper state machine and exits; live `order_check`/reconciliation remains P7-T5/T6. Next: P7-T5.
 
 #### P7-T5 — گیت تأیید زنده و اتصال حساب
 - **زمان:** ۲۵ دقیقه
