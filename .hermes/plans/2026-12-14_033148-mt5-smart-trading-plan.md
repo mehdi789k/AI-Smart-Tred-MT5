@@ -568,11 +568,14 @@ docs/{adr,runbook.md,architecture.md}
 ### فاز ۷ — ریسک، سرمایه، اجرا و گیتهای زنده
 
 #### P7-T1 — مدل ریسک و محاسبهٔ حجم
+
 - **زمان:** ۲۵ دقیقه
 - **کار:** `risk/engine.py`: equity/peak/daily/total DD، سقف روز/کل، ریسک هر معامله، حداکثر پوزیشن/معاملهٔ چرخه، بررسی margin با `order_calc_margin/order_check`. محاسبهٔ حجم با contract size و `order_calc_profit` (نه تقریب تکراری). رد با دلیل عددی: fixed lot، ریسک نقدی/درصد، سقف، equity لازم، min/max/step.
 - **تست:** `test_risk_sizing.py` — با `contract_size=100` و فاصلهٔ stop معلوم، حجم/ریسک درست؛ یک نماد با min lot بالاتر از ریسک مجاز رد میشود؛ cap سقف را رعایت میکند. تست ۱۰۰ برابر با `contract_size=1` برای اثبات خطای متعارف.
-- **اعتبارسنجی:** `pytest backend/tests/test_risk_sizing.py -q` → `2 passed`.
-- **Commit:** `fix: size risk with broker contract size and explicit rejection reasons`
+- **اعتبارسنجی:** `pytest backend/tests/test_risk_sizing.py -q` → پاس (۵ تست).
+- **Commit:** `TBD`.
+
+**وضعیت اجرا:** completed. `backend/app/services/risk/engine.py` implements `size_trade` with explicit contracts: risk = volume * stop_distance * contract_size, margin = volume * price * contract_size * margin_rate. It accepts either `risk_percent` (derived volume floored to the broker step, capped at max volume with a `capped` flag and reduced risk) or `fixed_volume` (risk computed from the fixed lot), supports `max_trade_risk_amount`, `max_position_notional`, and `max_margin_usage_pct`, and returns numeric rejections (`below_min_lot`, `max_notional`, `insufficient_margin`, plus validation codes) with details such as computed volume, min/max/step, per-unit loss, target risk, notional, margin required/available. `test_risk_sizing.py` (5 tests) proves contract-size scaling (contract 100 vs 1 differs 100x at equal risk/risk amount), min-lot rejection with computed volume/risk-at-min, cap respected with risk reduced, margin rejection with required/available values, and fixed-volume risk/notional plus ambiguous-input rejection. Scope: sizing/margin checks only; live `order_check`/margin calls and position/cycle counters remain for later execution tasks. Next: P7-T2.
 
 #### P7-T2 — ریزش روزانه/کل، دستی و خودکار
 - **زمان:** ۲۰ دقیقه
