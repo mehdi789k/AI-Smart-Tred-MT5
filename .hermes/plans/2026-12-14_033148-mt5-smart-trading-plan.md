@@ -534,11 +534,14 @@ docs/{adr,runbook.md,architecture.md}
 ### فاز ۶ — امتیازدهی
 
 #### P6-T1 — موتور امتیاز
+
 - **زمان:** ۲۰ دقیقه
 - **کار:** `services/scoring.py`: معیارهای استراتژی (expectancy R، PF، max DD، win rate، Sharpe/Sortino، n، حساسیت هزینه، تازگی) و ML (اطمینان، precision/recall OOS، calibration، drift، حجم نمونه، تازگی). نرمالسازی صریح/کلید، وزنها قابل تنظیم و جمع ۱. خروجی `score_components` و `score_total`.
 - **تست:** `test_scoring.py` — وزنهای جمع != 1 رد؛ نمونهٔ ناکافی penalty/رد؛ مقیاسها stable؛ تغییر یک وزن نتیجه را تغییر میدهد.
-- **اعتبارسنجی:** `pytest backend/tests/test_scoring.py -q` → `2 passed`.
-- **Commit:** `feat: add configurable strategy and ML scoring`
+- **اعتبارسنجی:** `pytest backend/tests/test_scoring.py -q` → پاس (۶ تست).
+- **Commit:** `TBD`.
+
+**وضعیت اجرا:** completed. `backend/app/services/scoring.py` (facade root `scoring.py`) maps strategy metrics (expectancy R, profit factor, max drawdown, win rate, Sharpe/Sortino, trade count, cost sensitivity, freshness) and ML metrics (confidence, precision/recall, calibration error, drift, sample size, freshness) to explicit 0..1 components, then combines them with configurable weights. `ScoringWeights` validates that `strategy_total + ml_total == 1` and that each group's shares sum to 1, raising `ValueError` otherwise; `ScoringConfig` holds thresholds (min trades/samples, freshness budget, drawdown/calibration/drift budgets). Insufficient samples or missing ML quality metrics zero the affected component and are reported in `insufficient` rather than passing silently; missing risk/freshness values are neutral (0.5) with a warning. `ScoreResult` exposes `components`, `score_components`, `weights`, `score_total`, `strategy_score`, `ml_score`, `insufficient`, and `warnings`; `score_from_backtest` maps a `BacktestMetrics`-like object onto the strategy inputs. `test_scoring.py` (6 tests) covers weight-sum rejection (both group totals and shares), sample-size penalization with a lower total, missing precision/recall/drift reporting, stable scales/full component-key coverage, weight sensitivity with a valid renormalized share set, and the backtest-mapping helper. Scope: component scoring only (no persistence/API until P6-T2), unit risk not implied by the score. Next: P6-T2.
 
 #### P6-T2 — ذخیره، نمایش و تنظیم وزنها
 - **زمان:** ۲۰ دقیقه
