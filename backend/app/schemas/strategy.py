@@ -13,6 +13,7 @@ class StrategyCreate(BaseModel):
     timeframe: str = Field(min_length=1, max_length=16)
     parameters: dict[str, Any]
     enabled: bool
+    allow_python_execution: bool = False
 
 
 class StrategyUpdate(StrategyCreate):
@@ -29,6 +30,7 @@ class StrategyResponse(BaseModel):
     timeframe: str
     parameters: dict[str, Any]
     enabled: bool
+    allow_python_execution: bool
     version: int
     created_at: datetime
     updated_at: datetime

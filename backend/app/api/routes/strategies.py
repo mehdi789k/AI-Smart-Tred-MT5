@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
+from app.models.strategy import Strategy
 from app.schemas.strategy import (
     StrategyCreate,
     StrategyMeta,
@@ -124,3 +125,22 @@ def diff_strategy_versions(
         return diff_codes(db, strategy_id, version_from, version_to)
     except StrategyCodeError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/strategies/{strategy_id}/versions/{version}/execution-check")
+def check_execution(
+    strategy_id: int,
+    version: int,
+    code: str,
+    db: DbSession,
+) -> dict[str, object]:
+    from app.core.config import get_settings
+    from app.services.strategies.execution_policy import evaluate_execution
+
+    strategy = db.get(Strategy, strategy_id)
+    if strategy is None:
+        raise HTTPException(status_code=404, detail="strategy not found")
+    target = next((item for item in strategy.versions if item.version == version), None)
+    if target is None:
+        raise HTTPException(status_code=404, detail="strategy version not found")
+    return evaluate_execution(db, strategy, target, code, get_settings())

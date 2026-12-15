@@ -25,6 +25,7 @@ class Settings(BaseSettings):
 
     paper_only: bool = True
     live_approval_enabled: bool = False
+    custom_strategy_execution_enabled: bool = False
 
     log_level: str = "INFO"
 

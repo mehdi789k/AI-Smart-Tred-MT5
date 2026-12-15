@@ -42,7 +42,13 @@ def _payload_values(payload: StrategyCreate | StrategyUpdate) -> dict[str, Any]:
         "timeframe": payload.timeframe,
         "parameters": deepcopy(payload.parameters),
         "enabled": payload.enabled,
+        "allow_python_execution": payload.allow_python_execution,
     }
+
+
+def _version_values(values: dict[str, Any]) -> dict[str, Any]:
+    """StrategyVersion has no opt-in column; it inherits the strategy flag."""
+    return {key: value for key, value in values.items() if key != "allow_python_execution"}
 
 
 def _snapshot(strategy: Strategy) -> dict[str, Any]:
@@ -53,6 +59,7 @@ def _snapshot(strategy: Strategy) -> dict[str, Any]:
         "timeframe": strategy.timeframe,
         "parameters": deepcopy(strategy.parameters),
         "enabled": strategy.enabled,
+        "allow_python_execution": strategy.allow_python_execution,
     }
 
 
@@ -65,7 +72,7 @@ def create_strategy(
     strategy = Strategy(**values, version=1)
     db.add(strategy)
     db.flush()
-    db.add(StrategyVersion(strategy_id=strategy.id, version=1, **values))
+    db.add(StrategyVersion(strategy_id=strategy.id, version=1, **_version_values(values)))
     db.commit()
     db.refresh(strategy)
     return StrategyResponse.model_validate(strategy)
@@ -100,7 +107,13 @@ def update_strategy(
     for key, value in values.items():
         setattr(strategy, key, value)
     strategy.version += 1
-    db.add(StrategyVersion(strategy_id=strategy.id, version=strategy.version, **values))
+    db.add(
+        StrategyVersion(
+            strategy_id=strategy.id,
+            version=strategy.version,
+            **_version_values(values),
+        )
+    )
     db.commit()
     db.refresh(strategy)
     return StrategyResponse.model_validate(strategy)
