@@ -581,8 +581,10 @@ docs/{adr,runbook.md,architecture.md}
 - **زمان:** ۲۰ دقیقه
 - **کار:** `risk_state` با day_key، equity start، daily/total پل، peak؛ `risk_events` با before/after، دلیل، actor. ریزش خودکار در زمان تنظیمشده (timezone داشبورد) فقط شمارنده/پل روز را ریست نمیکند؛ drawdown کل/پیک باطل نمیشود. ریزش دستی daily و کل با دلیل/actor الزامی؛ ریزش مکرر سریع هشدار/قفل. لاگ/اعتبار.
 - **تست:** `test_risk_reset.py` — reset خودکار پل روز را ریست ولی DD کل را نه؛ reset دستی بدون دلیل/actor 422/403؛ دو reset پشتسرهم هشدار؛ مقادیر قبل/بعد و actor ذخیره.
-- **اعتبارسنجی:** `pytest backend/tests/test_risk_reset.py -q` → `2 passed`.
-- **Commit:** `fix: separate daily reset from drawdown baseline and require audit`
+- **اعتبارسنجی:** `pytest backend/tests/test_risk_reset.py -q` → پاس (۳ تست).
+- **Commit:** `TBD`.
+
+**وضعیت اجرا:** completed. migration 0011 adds `risk_state` (strategy/day unique row: day_start, daily_peak, total_peak, reset_count) and `risk_events` (event_type, reason, actor, day_key, before/after JSON, created_at) with an index on (strategy_id, created_at). `backend/app/services/risk/reset.py` implements `auto_reset_daily` (new day keeps `total_peak_equity`, so total drawdown survives; records `auto_reset_daily` with actor `system`) and `reset_daily`/`reset_total` which require non-empty reason/actor (service `ResetValidationError` → 422) and audit before/after snapshots. Rapid manual resets within 60s set `warning` after the first and raise `ResetLockedError` after three in the window (route maps it to 423); the total peak is never moved by a daily reset. `GET /api/risk/state?strategy_id=` and `POST /api/risk/reset` (mode daily|total) are exposed in `backend/app/api/routes/risk.py` and wired into `main.py`. `test_risk_reset.py` (3 tests) covers auto daily reset preserving the total peak and auditing actor `system`, API 422 for missing reason/actor, and two consecutive manual resets returning `warning=true`, correct before/after peaks, actor/reason in the audit event, and reset_count 2. Scope: state/reset/audit only; no live order path changes. Next: P7-T3.
 
 #### P7-T3 — تنظیمات جداگانهٔ هر نماد
 - **زمان:** ۲۵ دقیقه

@@ -4,6 +4,7 @@ from app.models.base import Base
 from app.models.decision import Decision
 from app.models.execution_log import StrategyExecutionLog
 from app.models.ml import MlModel, MlTrainingRun, MlWorkerLock, MlWorkerRun
+from app.models.risk import RiskEvent, RiskState
 from app.models.scoring import ScoreSnapshot, ScoreWeightChange
 from app.models.strategy import Strategy, StrategyVersion
 from app.models.symbol import Symbol, SymbolSettings
@@ -27,4 +28,6 @@ __all__ = [
     "MlModel",
     "MlWorkerRun",
     "MlWorkerLock",
+    "RiskState",
+    "RiskEvent",
 ]

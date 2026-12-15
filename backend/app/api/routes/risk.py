@@ -1,0 +1,100 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.core.db import get_db
+from app.schemas.risk import (
+    ResetRequest,
+    ResetResultOut,
+    RiskEventOut,
+    RiskStateOut,
+)
+from app.services.risk import reset as reset_service
+from app.services.risk.reset import ResetLockedError, ResetValidationError
+
+router = APIRouter(prefix="/api/risk", tags=["risk"])
+
+
+def get_risk_db():
+    yield from get_db()
+
+
+DbSession = Annotated[Session, Depends(get_risk_db)]
+
+
+def _to_state_out(state) -> RiskStateOut:
+    return RiskStateOut(
+        id=state.id,
+        strategy_id=state.strategy_id,
+        day_key=state.day_key,
+        day_start_equity=state.day_start_equity,
+        daily_peak_equity=state.daily_peak_equity,
+        total_peak_equity=state.total_peak_equity,
+        reset_count=state.reset_count,
+        created_at=state.created_at,
+        updated_at=state.updated_at,
+    )
+
+
+def _to_event_out(event) -> RiskEventOut | None:
+    if event is None:
+        return None
+    return RiskEventOut(
+        id=event.id,
+        strategy_id=event.strategy_id,
+        event_type=event.event_type,
+        reason=event.reason,
+        actor=event.actor,
+        day_key=event.day_key,
+        before=event.before_json,
+        after=event.after_json,
+        created_at=event.created_at,
+    )
+
+
+@router.get("/state", response_model=RiskStateOut)
+def get_state(strategy_id: int, db: DbSession) -> RiskStateOut:
+    state = reset_service.get_state(db, strategy_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="no risk state for strategy")
+    return _to_state_out(state)
+
+
+@router.post("/reset", response_model=ResetResultOut)
+def reset(req: ResetRequest, db: DbSession) -> ResetResultOut:
+    try:
+        if req.mode == "daily":
+            outcome = reset_service.reset_daily(
+                db,
+                strategy_id=req.strategy_id,
+                day_key=req.day_key,
+                equity=req.equity,
+                reason=req.reason,
+                actor=req.actor,
+                now=datetime.now(UTC),
+            )
+        else:
+            outcome = reset_service.reset_total(
+                db,
+                strategy_id=req.strategy_id,
+                day_key=req.day_key,
+                equity=req.equity,
+                reason=req.reason,
+                actor=req.actor,
+                now=datetime.now(UTC),
+            )
+    except ResetValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ResetLockedError as exc:
+        raise HTTPException(status_code=423, detail=str(exc)) from exc
+    return ResetResultOut(
+        accepted=True,
+        warning=outcome.warning,
+        locked=False,
+        state=_to_state_out(outcome.state),
+        event=_to_event_out(outcome.event),
+    )
