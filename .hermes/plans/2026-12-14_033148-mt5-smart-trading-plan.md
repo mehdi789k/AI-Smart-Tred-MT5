@@ -1,7 +1,15 @@
 # برنامه اجرایی: پلتفرم ترید هوشمند MetaTrader 5
 
 - **تاریخ:** ۲۰۲۶-۱۲-14
-- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی)، P2-T4 (API استراتژی/نسخهها)، P2-T5 (پایداری اجرای بکتست)، P3-T1 (متریکهای بکتست)، P3-T2 (خروجی CSV/JSON)، P3-T3 (حذف اجرا)، P3-T4 (بهینهسازی walk-forward)، P4-T1 (گیت ریسک) و P4-T2 (گیت اجرا) تکمیل شد؛ تستهای واحد 72 سبز؛ integration MT5 واقعی/لایو تست نشده.
+- **وضعیت:** P0، P1، P2-T1 (موتور بکتست بدون نگاه به آینده)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی)، P2-T4 (API استراتژی/نسخهها)، P2-T5 (پایداری اجرای بکتست)، P3-T1 (متریکهای بکتست)، P3-T2 (خروجی CSV/JSON)، P3-T3 (حذف اجرا)، P3-T4 (بهینهسازی walk-forward)، P4-T1 (گیت ریسک)، P4-T2 (گیت اجرا) و P4-T3 (کد استراتژی: upload/download/diff) تکمیل شد؛ تستهای واحد 79 سبز؛ integration MT5 واقعی/لایو تست نشده.
+
+#### P4-T3 — ذخیره و اشتراکگذاری کد استراتژی
+
+- P4-T3 completed: migration 0004 adds `strategy_versions.code` (Text, nullable); `code_service.py` has `upload_code` (empty-code and non-.py filename rejected, invalid syntax deliberately NOT compiled/executed), `download_code` (404 when missing), and `diff_codes` (unified diff split into `added`/`removed` lines, `has_changes`).
+- `strategies.py` routes: `POST /api/strategies/{id}/versions/{version}/code`, `GET .../code`, `GET .../versions/{from}/diff/{to}`. Uploading version > current creates that version and bumps `strategy.version`; upload to current or older updates the stored code in place.
+- `test_custom_api.py` (7 tests): upload/download round-trip, new version bumps strategy version, missing code 404, diff added/removed lines, non-.py 422, empty code 422, invalid syntax stored without compile/execute.
+- Commit `d97d4e4`.
+- Scope note: API/DB only; no Monaco web UI yet, no auth, no code execution/backtest from uploaded code, no git history beyond version rows. Next: P4-T4 security/ownership or P5 ML.
 - **مخاطب:** یک پیادهساز با صفر زمینه درباره این مخزن
 
 ## ۱. هدف

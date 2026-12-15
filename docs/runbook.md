@@ -8,7 +8,7 @@
 
 - حالت: paper-only؛ live approval خاموش/غیرفعال؛ استراتژیهای فعال: هیچ (تا P2/P7).
 - API: `/health` → 200؛ `/ready` → 503 با پیش‌فرض DB بدون اعتبار؛ 200 با SQLite موقت (smoke). `/api/symbols`، `/api/strategies`، `/api/meta`، `/api/backtests`، `POST /api/sync/bars`، `GET /api/data/status` فعال‌اند (adapter پیش‌فرض FakeMT5).
-- تست فعلی: 72 تست واحد (health/migration/fake/whitelist/time/ingest bounds/upsert/sync/backtest no-lookahead/backtest costs/strategies/strategy API/backtest API/backtest metrics/backtest export/backtest delete/optimizer/risk gates/execution gate)؛ integration MT5/واقعی: not verified.
+- تست فعلی: 79 تست واحد (health/migration/fake/whitelist/time/ingest bounds/upsert/sync/backtest no-lookahead/backtest costs/strategies/strategy API/code API/backtest metrics/backtest export/backtest delete/optimizer/risk gates/execution gate)؛ integration MT5/واقعی: not verified.
 - آخرین sync: ندارد (پس از ساخت API؛ اجرای دستی با FakeMT5 در تست است). پوزیشن باز: ندارد. بکاپ: ندارد (P9).
 - داده/دیتابیس: `.env` ساخته نشده؛ `DATABASE_URL` پیش‌فرض با `CHANGE_ME` است.
 
