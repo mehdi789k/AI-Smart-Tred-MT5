@@ -470,11 +470,14 @@ docs/{adr,runbook.md,architecture.md}
 ### فاز ۵ — یادگیری ماشین
 
 #### P5-T1 — ویژگی/برچسب و جلوگیری از لوور
+
 - **زمان:** ۲۵ دقیقه
 - **کار:** `ml/features.py`: بازده/نوسان/ATR/شاخصهای تقریبی/فاصله از میانگین/سشن/اسپرد/حجم؛ `ml/label.py`: سهمرز/بازده آینده با horizon و هزینه. `ml/split.py`: time-series split با purge/embargo. هیچ ویژگیای نباید آینده/برچسب را ببیند؛ scaler/انتخاب ویژگی فقط train.
 - **تست:** `test_ml_no_leakage.py` — جابهجا کردن دادهٔ آینده باید بدون تغییر روی train اثر نداشته باشد؛ با `future_shuffle`، ویژگیها تغییر نکنند؛ splitter حداقل purge را رعایت کند.
-- **اعتبارسنجی:** `pytest backend/tests/test_ml_no_leakage.py -q` → `2 passed`.
-- **Commit:** `feat: add leakage-safe ML features, labels, and splits`
+- **اعتبارسنجی:** `pytest backend/tests/test_ml_no_leakage.py -q` → پاس (۹ تست).
+- **Commit:** `TBD`.
+
+**وضعیت اجرا:** completed. `ml/features.py` adds only trailing/backward-looking columns (`return_1`, rolling volatility, ATR, SMA distance, volume z-score, spread bps) using `min_periods=1`; `ml/label.py` builds +1/0/-1 labels from `close[t+horizon]` with threshold and cost; `ml/split.py` returns chronological slices with `gap = purge + embargo` between segments and rejects invalid fractions/gaps that leave no test rows. `ml/future_shuffle` permutes rows strictly after a cutoff, which is the causality probe used by tests. Tests cover future shuffle, future tampering, label causality, label forward window, purge/embargo gaps, contiguity, and invalid configs. Scope: pure pandas/numpy utilities, no training yet. Next: P5-T2.
 
 #### P5-T2 — آموزش، متریک، artifact و سقف حجم
 - **زمان:** ۳۰ دقیقه
