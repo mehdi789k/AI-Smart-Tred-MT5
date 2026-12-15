@@ -25,6 +25,8 @@ class PaperOrder(Base):
     reject_code: Mapped[str] = mapped_column(String(32), nullable=False, default="")
     reject_reason: Mapped[str] = mapped_column(Text, nullable=False, default="")
     broker_ref: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    broker_ticket: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    deal_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     filled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -48,6 +50,8 @@ class PaperTrade(Base):
     take_profit: Mapped[float | None] = mapped_column(Float(), nullable=True)
     max_hold_seconds: Mapped[int | None] = mapped_column(Integer(), nullable=True)
     contract_size: Mapped[float] = mapped_column(Float(), default=1.0, nullable=False)
+    broker_ticket: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    deal_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     exit_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     exit_price: Mapped[float | None] = mapped_column(Float(), nullable=True)
     bars_held: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

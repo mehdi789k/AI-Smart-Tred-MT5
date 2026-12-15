@@ -10,11 +10,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
 from app.execution.orders import OrderResult, Signal, build_order_request, validate_signal
 from app.models import PaperOrder, PaperTrade, SymbolSettings
 from app.services.risk.engine import size_trade
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 
 
 @dataclass(frozen=True)

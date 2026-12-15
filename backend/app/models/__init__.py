@@ -6,6 +6,7 @@ from app.models.execution_log import StrategyExecutionLog
 from app.models.live_approval import LiveApproval, LiveApprovalEvent, LiveOrderAttempt
 from app.models.ml import MlModel, MlTrainingRun, MlWorkerLock, MlWorkerRun
 from app.models.paper import PaperOrder, PaperTrade
+from app.models.reconciliation import KillSwitchState, OrderReconciliation
 from app.models.risk import RiskEvent, RiskState
 from app.models.scoring import ScoreSnapshot, ScoreWeightChange
 from app.models.strategy import Strategy, StrategyVersion
@@ -37,4 +38,6 @@ __all__ = [
     "LiveApproval",
     "LiveApprovalEvent",
     "LiveOrderAttempt",
+    "KillSwitchState",
+    "OrderReconciliation",
 ]

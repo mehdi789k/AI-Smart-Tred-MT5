@@ -17,6 +17,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.execution.reconcile import kill_switch_active
 from app.models import (
     LiveApproval,
     LiveApprovalEvent,
@@ -292,6 +293,16 @@ def execute_live_order(
     settings: dict[str, Any],
 ) -> LiveOrderResult:
     policy_hash = compute_policy_hash(settings)
+    if kill_switch_active(db):
+        _record_attempt(
+            db,
+            context=context,
+            decision="denied",
+            code="kill_switch_active",
+            message="kill switch is active",
+            policy_hash=policy_hash,
+        )
+        raise LiveGateError("kill_switch_active", "kill switch is active")
     approval = get_active_approval(
         db,
         account=context.account,
