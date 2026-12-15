@@ -650,6 +650,8 @@ docs/{adr,runbook.md,architecture.md}
 - **اعتبارسنجی:** build exit 0؛ تست smoke مسیرهای اصلی.
 - **Commit:** `feat: add dashboard shell, routing, and authentication`
 
+**وضعیت اجرا:** completed. Web is a Vite 6 + React 19 + TypeScript + Tailwind 4 app (`web/`) with `BrowserRouter`, a sidebar/topbar `Layout`, and routes `/login`, `/overview`, plus placeholders for `/strategies`, `/models`, `/risk`, `/logs`. `AuthProvider` implements a simple session (`/api/auth/login` → token+user, `/api/auth/me` → user, logout clears the token), the API client attaches `Bearer` and `credentials: "include"`, and there are `Loading`/`ErrorState`/`EmptyState` components with retry. `npm run build` (tsc + vite build) exits 0, and 2 Vitest smoke tests with a mocked API pass: submit login → `/overview`, and render `/overview` with an existing token. Scope: frontend shell only; backend `/api/auth/login` and `/api/auth/me` are not implemented yet, so the smoke tests mock them — real login/session needs those endpoints or a proxy stub. No live trading; no secrets in the frontend. Next: P8-T2 overview/charts/positions-orders.
+
 #### P8-T2 — نگرش، نمودارها، پوزیشن/سفارش
 - **زمان:** ۲۵ دقیقه
 - **کار:** صفحهٔ overview: equity/drawdown، وضعیت ریسک/آپ/آپدیت داده، سفارشهای باز/تاریخی. نمودار candlestick/equity با کتابخانهٔ مناسب؛ بهروزرسانی زنده (SSE/polling) با حالت خطا. قابلیت فیلتر نماد/زمان.
