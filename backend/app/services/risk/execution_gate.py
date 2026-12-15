@@ -1,0 +1,104 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
+
+
+class ExecutionGateError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Approval:
+    account: str
+    server: str
+    policy_hash: str
+    active: bool = True
+
+
+@dataclass(frozen=True)
+class ExecutionContext:
+    account: str
+    server: str
+    mode: Literal["paper", "live"]
+    kill_switch_active: bool
+    approval: Approval | None
+    symbol: str
+    strategy_id: int
+    volume: float
+    price: float
+    stop_loss: float | None = None
+    take_profit: float | None = None
+
+
+@dataclass(frozen=True)
+class ExecutionResult:
+    approved: bool
+    order_id: str
+    mode: str
+    message: str
+
+
+class KillSwitch:
+    def __init__(self, active: bool = False) -> None:
+        self._active = active
+
+    @property
+    def is_active(self) -> bool:
+        return self._active
+
+    def activate(self) -> None:
+        self._active = True
+
+    def reset(self) -> None:
+        self._active = False
+
+
+def _validate_order(context: ExecutionContext, kill_switch: KillSwitch | None = None) -> None:
+    switch = kill_switch or KillSwitch()
+    if switch.is_active or context.kill_switch_active:
+        raise ExecutionGateError("kill switch is active; order blocked")
+
+    if context.volume <= 0:
+        raise ExecutionGateError("volume must be positive")
+
+    if context.mode == "live":
+        if context.approval is None:
+            raise ExecutionGateError("live trading requires approval")
+        if not context.approval.active:
+            raise ExecutionGateError("approval is inactive")
+        if context.approval.account != context.account:
+            raise ExecutionGateError("approval account mismatch")
+        if context.approval.server != context.server:
+            raise ExecutionGateError("approval server mismatch")
+
+    if context.stop_loss is not None and context.price > 0:
+        is_long = context.stop_loss < context.price
+        if context.stop_loss >= context.price:
+            raise ExecutionGateError("stop_loss must be below entry price for long")
+        _ = is_long
+
+    if context.take_profit is not None and context.price > 0:
+        if context.take_profit <= context.price:
+            raise ExecutionGateError("take_profit must be above entry price")
+
+
+def validate_order(context: ExecutionContext) -> None:
+    _validate_order(context)
+
+
+class ExecutionGate:
+    def __init__(self) -> None:
+        self.kill_switch = KillSwitch(active=False)
+
+    def execute(self, context: ExecutionContext) -> ExecutionResult:
+        _validate_order(context, kill_switch=self.kill_switch)
+
+        order_id = f"paper-{context.account}-{context.symbol}-{context.strategy_id}"
+
+        return ExecutionResult(
+            approved=True,
+            order_id=order_id,
+            mode=context.mode,
+            message="paper order validated and accepted",
+        )
