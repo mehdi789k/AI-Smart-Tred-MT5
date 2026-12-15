@@ -57,6 +57,11 @@ def canonical_feature_columns() -> list[str]:
     return [column for column in features.columns if column not in frame.columns]
 
 
+def validate_model_schema(feature_columns: list[str], schema_version: str) -> None:
+    """Public wrapper around the feature/schema validation used at registration."""
+    _validate_schema(feature_columns, schema_version)
+
+
 def _validate_schema(feature_columns: list[str], schema_version: str) -> None:
     if schema_version != SCHEMA_VERSION:
         raise FeatureSchemaMismatchError(

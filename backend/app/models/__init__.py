@@ -2,7 +2,7 @@ from app.models.backtest import BacktestEquityPoint, BacktestRun, BacktestTrade
 from app.models.bar import Bar, DataSyncState
 from app.models.base import Base
 from app.models.execution_log import StrategyExecutionLog
-from app.models.ml import MlModel, MlTrainingRun
+from app.models.ml import MlModel, MlTrainingRun, MlWorkerLock, MlWorkerRun
 from app.models.strategy import Strategy, StrategyVersion
 from app.models.symbol import Symbol, SymbolSettings
 
@@ -20,4 +20,6 @@ __all__ = [
     "SymbolSettings",
     "MlTrainingRun",
     "MlModel",
+    "MlWorkerRun",
+    "MlWorkerLock",
 ]

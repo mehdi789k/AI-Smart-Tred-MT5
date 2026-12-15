@@ -230,6 +230,7 @@ def train_and_persist(
     threshold: float = 0.0,
     cost_bps: float = 0.0,
     max_model_bytes: int | None = None,
+    data_fingerprint: str | None = None,
 ) -> tuple[MlTrainingRun, bytes]:
     """Train, serialize, and persist a completed run. Returns (row, artifact)."""
     limit = MAX_MODEL_BYTES if max_model_bytes is None else max_model_bytes
@@ -254,6 +255,7 @@ def train_and_persist(
         artifact=trained.artifact,
         status="completed",
         error=None,
+        data_fingerprint=data_fingerprint,
     )
     db.add(run)
     db.commit()

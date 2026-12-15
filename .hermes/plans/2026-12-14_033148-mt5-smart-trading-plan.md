@@ -500,11 +500,14 @@ docs/{adr,runbook.md,architecture.md}
 **وضعیت اجرا:** completed. migration 0007 adds `ml_models` with a unique (symbol, timeframe, version) constraint and a partial unique index ensuring one active model per key. `backend/app/services/ml/registry.py` provides `register_model`/`register_model_from_run` (version = max+1 per key, status `candidate`), `promote_model` (archives the previous active model, sets `promoted_at`), `reject_model`, and `list_models` filters. Schema validation rejects unknown feature columns or unsupported `schema_version` with `FeatureSchemaMismatchError`; promoting an already-active or rejected model raises `PromotionError` (API maps it to 409). Immutable fields (feature_columns, metrics, artifact) are never mutated; only lifecycle fields change. API `POST /api/ml/models` (from a training run), `POST /api/ml/models/{id}/promote`, `GET /api/ml/models?symbol=&timeframe=&active_only=`. `ml/models.py` is a facade. `test_ml_model_registry.py` (7 tests) covers single-active invariant, version increments, already-active conflict, schema mismatch with zero rows, immutable history, filtering/active queries, and the API flow incl. 404/409. Scope: manual promotion only (no policy/auto-approval yet), artifacts stored in DB. Next: P5-T4.
 
 #### P5-T4 — آموزش زمانبندیشده و idempotent
+
 - **زمان:** ۲۰ دقیقه
 - **کار:** worker schedule برای train/backfill per symbol/TF؛ شرط کفایت داده/معامله؛ قفل (lock) برای جلوگیری از همزمانی؛ restart/resume؛ لاگ `ml_training_runs`; عدم حذف مدل فعال در صورت شکست.
 - **تست:** `test_ml_scheduler.py` — دو اجرای پشتسرهم فقط یک training effect/new version لازم؛ شکست بدون تغییر مدل فعال؛ قفل همزمان.
-- **اعتبارسنجی:** `pytest backend/tests/test_ml_scheduler.py -q` → `1 passed`.
-- **Commit:** `feat: add scheduled, idempotent ML training worker`
+- **اعتبارسنجی:** `pytest backend/tests/test_ml_scheduler.py -q` → پاس (۵ تست).
+- **Commit:** `TBD`.
+
+**وضعیت اجرا:** completed. migration 0008 adds `ml_training_runs.data_fingerprint`, `ml_worker_runs` (job log), and `ml_worker_locks` (composite PK per symbol/timeframe with owner/expiry). `backend/app/services/ml/scheduler.py` implements `run_training_job`: sufficiency check (`MIN_BARS`, default 60) before locking; a DB lock with TTL and owner-checked reentrancy; skip when the latest completed run has the same data fingerprint (idempotent); train once, insert run + candidate model in a single transaction, and promote only when `auto_promote` is on and accuracy is >= the active model (or no active exists). Any exception rolls back, logs a `failed` worker run, releases the lock, and leaves the active model untouched. `ml/scheduler.py` is a facade. `test_ml_scheduler.py` (5 tests) covers idempotency (one run/model, second `skipped`), lock contention (`locked`, zero writes, lock released after failure), failure rollback with active model intact and lock freed, insufficient bars, and new data creating version 2 (candidate by default, never two actives). Scope: single-key job runner (no cron/scheduler framework yet), accuracy-based auto-promotion is opt-in, resume/restart recovery relies on the fingerprint + lock TTL. Next: P5-T5.
 
 #### P5-T5 — استنتاج، provenance و اتصال به تصمیم
 - **زمان:** ۲۰ دقیقه
