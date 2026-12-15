@@ -510,11 +510,14 @@ docs/{adr,runbook.md,architecture.md}
 **وضعیت اجرا:** completed. migration 0008 adds `ml_training_runs.data_fingerprint`, `ml_worker_runs` (job log), and `ml_worker_locks` (composite PK per symbol/timeframe with owner/expiry). `backend/app/services/ml/scheduler.py` implements `run_training_job`: sufficiency check (`MIN_BARS`, default 60) before locking; a DB lock with TTL and owner-checked reentrancy; skip when the latest completed run has the same data fingerprint (idempotent); train once, insert run + candidate model in a single transaction, and promote only when `auto_promote` is on and accuracy is >= the active model (or no active exists). Any exception rolls back, logs a `failed` worker run, releases the lock, and leaves the active model untouched. `ml/scheduler.py` is a facade. `test_ml_scheduler.py` (5 tests) covers idempotency (one run/model, second `skipped`), lock contention (`locked`, zero writes, lock released after failure), failure rollback with active model intact and lock freed, insufficient bars, and new data creating version 2 (candidate by default, never two actives). Scope: single-key job runner (no cron/scheduler framework yet), accuracy-based auto-promotion is opt-in, resume/restart recovery relies on the fingerprint + lock TTL. Next: P5-T5.
 
 #### P5-T5 — استنتاج، provenance و اتصال به تصمیم
+
 - **زمان:** ۲۰ دقیقه
 - **کار:** `ml/predict.py`: پیشبینی برای کندل/نماد/تایمفریم با نسخهٔ فعال؛ خروجی side/score/confidence/reason. در `decisions` ستونهای `ml_side`, `ml_reason`, `ml_evaluated`, `model_id`, `model_version`. اگر مدل ناموجود/ناموفق، `ml_evaluated=false` و `ml_filtered` (نه `ml_disagreed`).
 - **تست:** `test_ml_decision_provenance.py` — با مدل، ستونها پر؛ بدون مدل، falsy و reason مناسب؛ ردیف قدیمی بدون provenance بهعنوان شاهد اختلاف حساب نشود.
-- **اعتبارسنجی:** `pytest backend/tests/test_ml_decision_provenance.py -q` → `2 passed`.
-- **Commit:** `feat: persist ML provenance on trading decisions`
+- **اعتبارسنجی:** `pytest backend/tests/test_ml_decision_provenance.py -q` → پاس (۳ تست).
+- **Commit:** `TBD`.
+
+**وضعیت اجرا:** completed. migration 0009 creates `decisions` (unique per strategy/symbol/timeframe/bar_time) with `ml_side`, `ml_score`, `ml_confidence`, `ml_reason`, `ml_evaluated`, `ml_filtered`, `model_id`, `model_version`. `ml/predict.py` is a facade over `backend/app/services/ml/decision.py`: `predict_artifact` deserializes the active model, rebuilds trailing features, validates schema/feature columns, and returns side/score/confidence/reason; `predict_active` returns an explicit `no_active_model` or `model_unavailable` prediction instead of guessing; `record_decision` persists provenance and fails closed — an unevaluated model sets `ml_evaluated=false`, `ml_filtered=true`, and is never treated as a disagreement; evaluated disagreements set `ml_filtered=true` with an `ml_vetoed` reason. `count_disagreements` counts only evaluated rows where ML sided against the strategy. `test_ml_decision_provenance.py` (3 tests) covers full provenance with an active model, the no-model fail-closed case, and that a legacy unevaluated row is not counted as a disagreement. Scope: inference uses the active model only, no batch/scheduled scoring loop, and no API exposure yet. Next: P5-T6.
 
 #### P5-T6 — مقایسهٔ ML-only/فیلتر و شواهد OOS
 - **زمان:** ۲۰ دقیقه
