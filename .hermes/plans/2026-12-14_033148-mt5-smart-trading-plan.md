@@ -590,8 +590,10 @@ docs/{adr,runbook.md,architecture.md}
 - **زمان:** ۲۵ دقیقه
 - **کار:** `symbol_settings`: حجم (fixed/risk)، break-even trigger/amount، نوع سفارش (market/limit/both)، سشن/روزها/ساعت (support overnight)، SL/TP/max_hold/allow_short. اعتبارسنجی: end>start یا overnight صریح؛ سشن درون ساعت معتبر؛ روزها؛ `both` با timeout/فرض؛ partial update نباید فیلدهای حذفشده را override کند (payload کامل یا merge امن). `contract_size` و min/max lot از بروکر.
 - **تست:** `test_symbol_settings.py` — save فقط risk_percent، `enabled`/`weekdays`/`fixed_volume`/`contract_size` حفظ شود؛ سشن overnight معتبر؛ end<start بدون overnight 422؛ partial update غلط رد.
-- **اعتبارسنجی:** `pytest backend/tests/test_symbol_settings.py -q` → `2 passed`.
-- **Commit:** `fix: use full symbol settings payloads and preserve active fields`
+- **اعتبارسنجی:** `pytest backend/tests/test_symbol_settings.py -q` → پاس (۶ تست).
+- **Commit:** `TBD`.
+
+**وضعیت اجرا:** completed. migration 0012 adds order_type/timeout_seconds/break_even_trigger/amount/session_start/end/overnight/weekdays/max_hold_seconds/allow_short/contract_size/volume_min/max/step to `symbol_settings`. `backend/app/services/symbol_settings.py` keeps `DEFAULT_SETTINGS`, validates the merged result (overnight session, weekday range/duplicates, volume min/max/step, contract size, fixed volume/risk percent, max hold, `both` requiring timeout) and exposes `patch_settings` (merge only supplied keys) and `replace_settings` (full payload), returning flat settings. `backend/app/api/routes/symbols.py` adds `GET/PATCH/PUT /api/symbols/{symbol}/settings`; PATCH maps validation errors to 422 and missing symbols to 404. `test_symbol_settings.py` (6 tests) proves a risk-only PATCH preserves enabled/weekdays/fixed_volume/contract_size/session/volume max, an overnight 22:00–02:00 session is accepted, end<start without overnight is rejected, `both` without timeout is rejected (and accepted with one), an invalid merged partial is rejected, and a PUT with inverted volume limits is rejected. Scope: settings storage/validation; order construction remains P7-T4. Next: P7-T4.
 
 #### P7-T4 — ماشین حالت اجرا و paper
 - **زمان:** ۳۰ دقیقه
