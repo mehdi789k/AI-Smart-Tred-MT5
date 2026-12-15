@@ -14,6 +14,12 @@ from app.schemas.strategy import (
     StrategyVersionResponse,
 )
 from app.services.strategies import service as strategy_service
+from app.services.strategies.code_service import (
+    StrategyCodeError,
+    diff_codes,
+    download_code,
+    upload_code,
+)
 from app.services.strategies.registry import registry
 
 router = APIRouter(prefix="/api", tags=["strategies"])
@@ -79,3 +85,42 @@ def delete_strategy(strategy_id: int, db: DbSession) -> None:
     except strategy_service.StrategyNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return None
+
+
+@router.post("/strategies/{strategy_id}/versions/{version}/code")
+def upload_strategy_code(
+    strategy_id: int,
+    version: int,
+    db: DbSession,
+    code: str,
+    filename: str | None = None,
+) -> dict[str, object]:
+    try:
+        return upload_code(db, strategy_id, version, code, filename)
+    except StrategyCodeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/strategies/{strategy_id}/versions/{version}/code")
+def get_strategy_code(
+    strategy_id: int,
+    version: int,
+    db: DbSession,
+) -> dict[str, str]:
+    try:
+        return {"code": download_code(db, strategy_id, version)}
+    except StrategyCodeError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/strategies/{strategy_id}/versions/{version_from}/diff/{version_to}")
+def diff_strategy_versions(
+    strategy_id: int,
+    version_from: int,
+    version_to: int,
+    db: DbSession,
+) -> dict[str, object]:
+    try:
+        return diff_codes(db, strategy_id, version_from, version_to)
+    except StrategyCodeError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
