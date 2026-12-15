@@ -480,11 +480,14 @@ docs/{adr,runbook.md,architecture.md}
 **وضعیت اجرا:** completed. `ml/features.py` adds only trailing/backward-looking columns (`return_1`, rolling volatility, ATR, SMA distance, volume z-score, spread bps) using `min_periods=1`; `ml/label.py` builds +1/0/-1 labels from `close[t+horizon]` with threshold and cost; `ml/split.py` returns chronological slices with `gap = purge + embargo` between segments and rejects invalid fractions/gaps that leave no test rows. `ml/future_shuffle` permutes rows strictly after a cutoff, which is the causality probe used by tests. Tests cover future shuffle, future tampering, label causality, label forward window, purge/embargo gaps, contiguity, and invalid configs. Scope: pure pandas/numpy utilities, no training yet. Next: P5-T2.
 
 #### P5-T2 — آموزش، متریک، artifact و سقف حجم
+
 - **زمان:** ۳۰ دقیقه
 - **کار:** `ml/train.py`: مدل baseline (LogisticRegression/HistGradientBoosting) و در صورت نیاز LightGBM/XGBoost؛ walk-forward/purged CV؛ متریک precision/recall/calibration، مقایسه با baseline؛ ذخیرهٔ artifact با `joblib` و metadata (`symbol_id`, `timeframe`, `features`, `model_type`, `train_from/to`, `metrics`, `schema_version`, checksum). سقف `MAX_MODEL_BYTES` در `serialize_model`، نه فقط deserialize/backup؛ اگر بزرگتر 422 و بدون ردیف.
 - **تست:** `test_ml_train.py` — train روی دادهٔ کافی؛ متریک ذخیره؛ artifact کوچک؛ تست مدل بزرگ: serialize رد/422 و تعداد ردیفها بدون تغییر.
-- **اعتبارسنجی:** `pytest backend/tests/test_ml_train.py -q` → `2 passed`.
-- **Commit:** `feat: add per-symbol/timeframe ML training with size guard`
+- **اعتبارسنجی:** `pytest backend/tests/test_ml_train.py -q` → پاس (۹ تست).
+- **Commit:** `TBD`.
+
+**وضعیت اجرا:** completed. `backend/app/services/ml/train.py` provides `train_model` (chronological train/val split via `time_series_split` with purge=horizon, embargo=1, LogisticRegression baseline), metrics (accuracy/precision/recall/f1, n_val, positive_rate, baseline accuracy, overfit gap), and metadata (schema_version, features, row ranges, sklearn version, trained_at). `serialize_model`/`deserialize_model` enforce `MAX_MODEL_BYTES` (1 MiB default) before/after load, raising `ModelTooLargeError`; `train_and_persist` serializes BEFORE creating the `ml_training_runs` row, so an oversized model leaves zero rows. API `POST/GET /api/ml/training/runs[/{id}]` returns 422 on oversize/insufficient data with no row written. `test_ml_train.py` (9 tests) covers metrics, persistence + sha256/bytes, oversize serialize, oversize persist (no row), insufficient data, API success/422/list/fetch, and the training-set helper. Scope: single train/val split (no full walk-forward CV yet), logistic regression only, artifact stored in DB. Next: P5-T3.
 
 #### P5-T3 — ثبت مدل، promotion و یکتایی نماد/تایمفریم
 - **زمان:** ۲۰ دقیقه

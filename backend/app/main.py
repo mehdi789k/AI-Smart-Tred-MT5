@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from app.api.routes.backtests import router as backtests_router
+from app.api.routes.ml import router as ml_router
 from app.api.routes.strategies import router as strategies_router
 from app.api.routes.symbols import router as symbols_router
 from app.api.routes.sync import router as sync_router
@@ -13,6 +14,7 @@ from app.core.db import ping
 settings = get_settings()
 
 app = FastAPI(title=settings.app_name, version="0.1.0")
+app.include_router(ml_router)
 app.include_router(backtests_router)
 app.include_router(strategies_router)
 app.include_router(symbols_router)

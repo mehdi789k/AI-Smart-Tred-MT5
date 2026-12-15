@@ -1,0 +1,132 @@
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.core.db import get_db
+from app.models.ml import MlTrainingRun
+from app.services.ml.train import (
+    MAX_MODEL_BYTES,
+    InsufficientTrainingDataError,
+    ModelTooLargeError,
+    train_and_persist,
+)
+
+router = APIRouter(prefix="/api", tags=["ml"])
+
+DbSession = Annotated[Session, Depends(get_db)]
+
+
+class BarIn(BaseModel):
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float = 0.0
+    spread: float | None = None
+
+
+class TrainingRunRequest(BaseModel):
+    symbol: str = Field(min_length=1, max_length=128)
+    timeframe: str = Field(min_length=1, max_length=16)
+    bars: list[BarIn] = Field(min_length=1)
+    model_type: str = "logistic_regression"
+    horizon: int = Field(default=1, ge=1)
+    threshold: float = Field(default=0.0, ge=0)
+    cost_bps: float = 0.0
+    max_model_bytes: int | None = Field(default=None, gt=0)
+
+
+class TrainingRunResponse(BaseModel):
+    id: int
+    symbol: str
+    timeframe: str
+    model_type: str
+    status: str
+    metrics: dict[str, float]
+    artifact_bytes: int
+    artifact_sha256: str
+    feature_columns: list[str]
+
+
+@router.post(
+    "/ml/training/runs",
+    response_model=TrainingRunResponse,
+    status_code=201,
+)
+def create_training_run(payload: TrainingRunRequest, db: DbSession) -> TrainingRunResponse:
+    bars = [bar.model_dump() for bar in payload.bars]
+    try:
+        run, _artifact = train_and_persist(
+            db,
+            symbol=payload.symbol,
+            timeframe=payload.timeframe,
+            bars=bars,
+            model_type=payload.model_type,
+            horizon=payload.horizon,
+            threshold=payload.threshold,
+            cost_bps=payload.cost_bps,
+            max_model_bytes=payload.max_model_bytes,
+        )
+    except ModelTooLargeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except InsufficientTrainingDataError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    return TrainingRunResponse(
+        id=run.id,
+        symbol=run.symbol,
+        timeframe=run.timeframe,
+        model_type=run.model_type,
+        status=run.status,
+        metrics=run.metrics,
+        artifact_bytes=run.artifact_bytes,
+        artifact_sha256=run.artifact_sha256,
+        feature_columns=run.feature_columns,
+    )
+
+
+@router.get("/ml/training/runs/{run_id}", response_model=TrainingRunResponse)
+def get_training_run(run_id: int, db: DbSession) -> TrainingRunResponse:
+    run = db.get(MlTrainingRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="training run not found")
+    return TrainingRunResponse(
+        id=run.id,
+        symbol=run.symbol,
+        timeframe=run.timeframe,
+        model_type=run.model_type,
+        status=run.status,
+        metrics=run.metrics,
+        artifact_bytes=run.artifact_bytes,
+        artifact_sha256=run.artifact_sha256,
+        feature_columns=run.feature_columns,
+    )
+
+
+@router.get("/ml/training/runs", response_model=list[TrainingRunResponse])
+def list_training_runs(db: DbSession) -> list[TrainingRunResponse]:
+    runs = db.query(MlTrainingRun).order_by(MlTrainingRun.id).all()
+    return [
+        TrainingRunResponse(
+            id=run.id,
+            symbol=run.symbol,
+            timeframe=run.timeframe,
+            model_type=run.model_type,
+            status=run.status,
+            metrics=run.metrics,
+            artifact_bytes=run.artifact_bytes,
+            artifact_sha256=run.artifact_sha256,
+            feature_columns=run.feature_columns,
+        )
+        for run in runs
+    ]
+
+
+def default_max_model_bytes() -> int:
+    return MAX_MODEL_BYTES
