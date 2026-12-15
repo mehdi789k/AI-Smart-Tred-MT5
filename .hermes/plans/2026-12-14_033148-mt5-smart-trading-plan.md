@@ -520,11 +520,14 @@ docs/{adr,runbook.md,architecture.md}
 **وضعیت اجرا:** completed. migration 0009 creates `decisions` (unique per strategy/symbol/timeframe/bar_time) with `ml_side`, `ml_score`, `ml_confidence`, `ml_reason`, `ml_evaluated`, `ml_filtered`, `model_id`, `model_version`. `ml/predict.py` is a facade over `backend/app/services/ml/decision.py`: `predict_artifact` deserializes the active model, rebuilds trailing features, validates schema/feature columns, and returns side/score/confidence/reason; `predict_active` returns an explicit `no_active_model` or `model_unavailable` prediction instead of guessing; `record_decision` persists provenance and fails closed — an unevaluated model sets `ml_evaluated=false`, `ml_filtered=true`, and is never treated as a disagreement; evaluated disagreements set `ml_filtered=true` with an `ml_vetoed` reason. `count_disagreements` counts only evaluated rows where ML sided against the strategy. `test_ml_decision_provenance.py` (3 tests) covers full provenance with an active model, the no-model fail-closed case, and that a legacy unevaluated row is not counted as a disagreement. Scope: inference uses the active model only, no batch/scheduled scoring loop, and no API exposure yet. Next: P5-T6.
 
 #### P5-T6 — مقایسهٔ ML-only/فیلتر و شواهد OOS
+
 - **زمان:** ۲۰ دقیقه
 - **کار:** اسکریپت/تست: بکتست strategy-only vs strategy+ML با همان داده/هزینه/سیاست؛ مقایسهٔ n، net، expectancy R، drawdown؛ اگر دقت OOS نزدیک ۵۰٪ یا بهبود نبود، ML را بهعنوان فیلتر تأیید نکن. گزارش شفاف sim vs live.
 - **تست:** `test_ml_value.py` — با دادهٔ تصادفی/بدون اعتبار، ML نباید بهبود مصنوعی نشان دهد؛ با سیگنال واقعی کوچک، diff محاسبه شود.
-- **اعتبارسنجی:** `pytest backend/tests/test_ml_value.py -q` → `1 passed`.
-- **Commit:** `feat: require out-of-sample evidence for ML filters`
+- **اعتبارسنجی:** `pytest backend/tests/test_ml_value.py -q` → پاس (۲ تست).
+- **Commit:** `TBD`.
+
+**وضعیت اجرا:** completed. `backend/app/services/ml/value.py` runs the same bars/costs for baseline and ML-filtered signals (warm-up passthrough before `warmup_bars`, fail-closed `none` when the model is unevaluated), computes both metric sets (n, net, expectancy R, max drawdown) and deltas, and derives an OOS directional accuracy from evaluated predictions vs the next-bar direction. `compare_ml_value` returns `accepted` only with enough samples, accuracy >= `min_accuracy` (0.55), and strictly positive net and expectancy-R improvements when `require_improvement`; otherwise `rejected` with explicit reasons. `ml/value.py` is a facade. `test_ml_value.py` (2 tests) asserts random data is rejected and never shows simultaneous accuracy+net+expectancy evidence, while a deterministic real-signal dataset produces exact deltas and a verdict consistent with its reasons. Scope: single-key comparison with unit risk for expectancy R, no batch walk-forward sweep yet. Next: P6-T1 scoring.
 
 ---
 

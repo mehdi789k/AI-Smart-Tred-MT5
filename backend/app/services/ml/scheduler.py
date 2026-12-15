@@ -15,6 +15,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import numpy as np
 from sqlalchemy import exc as sa_exc
 from sqlalchemy.orm import Session
 
@@ -33,8 +34,20 @@ class WorkerLockedError(RuntimeError):
     pass
 
 
+def _json_default(value: object) -> Any:
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, (int, float)):
+        return float(value)
+    return str(value)
+
+
 def compute_fingerprint(bars: list[dict[str, Any]]) -> str:
-    payload = json.dumps(bars, sort_keys=True, separators=(",", ":"), default=float)
+    payload = json.dumps(
+        bars, sort_keys=True, separators=(",", ":"), default=_json_default
+    )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
