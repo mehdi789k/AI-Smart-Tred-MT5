@@ -639,7 +639,7 @@ docs/{adr,runbook.md,architecture.md}
 - **اعتبارسنجی:** `pytest backend/tests/test_e2e_paper.py -q` → `1 passed`.
 - **Commit:** `test: add end-to-end paper trading cycle`
 
----
+**وضعیت اجرا:** completed. `backend/app/services/paper_e2e.py` orchestrates the real building blocks: whitelist check, last 100 bars (requires ≥2 and a closed last bar), a deterministic signal (side follows close/open and agrees with the prior bar; stop/take from bar range; max hold = bars × 60s), `execute_paper` for sizing/validation/fill, `auto_reset_daily` for the day's risk state (leaving the total peak intact), `check_paper_exits` at the take profit with a fallback `close_paper_trade`, then updates the risk total peak to `equity + net_pnl` and returns `E2EResult` (order/trade ids, entry/exit/net/bars held, risk state id, whitelist, bars used, open positions). `test_e2e_paper.py` (1 test) seeds 30 M1 uptrend bars plus whitelist symbol, strategy and settings, runs the full cycle, asserts one filled→closed order, one closed trade with exit > entry and net > 0, bars_held 30, risk state for the day with total peak ≥ equity + net, zero open positions, and `GET /api/risk/state` returning the same risk state id through the API. Scope: paper E2E only; no live broker call, no real MT5/Postgres integration. Next: P8 dashboard phase.
 
 ### فاز ۸ — داشبورد وب
 
