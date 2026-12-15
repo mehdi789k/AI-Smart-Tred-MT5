@@ -14,6 +14,7 @@ class Approval:
     server: str
     policy_hash: str
     active: bool = True
+    connection_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -29,6 +30,8 @@ class ExecutionContext:
     price: float
     stop_loss: float | None = None
     take_profit: float | None = None
+    connection_id: str = ""
+    policy_hash: str | None = None
 
 
 @dataclass(frozen=True)
@@ -71,6 +74,14 @@ def _validate_order(context: ExecutionContext, kill_switch: KillSwitch | None = 
             raise ExecutionGateError("approval account mismatch")
         if context.approval.server != context.server:
             raise ExecutionGateError("approval server mismatch")
+        if (
+            context.approval.connection_id
+            and context.connection_id
+            and context.approval.connection_id != context.connection_id
+        ):
+            raise ExecutionGateError("approval connection mismatch")
+        if context.policy_hash is not None and context.approval.policy_hash != context.policy_hash:
+            raise ExecutionGateError("approval policy mismatch")
 
     if context.stop_loss is not None and context.price > 0:
         is_long = context.stop_loss < context.price

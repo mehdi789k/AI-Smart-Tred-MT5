@@ -3,6 +3,7 @@ from app.models.bar import Bar, DataSyncState
 from app.models.base import Base
 from app.models.decision import Decision
 from app.models.execution_log import StrategyExecutionLog
+from app.models.live_approval import LiveApproval, LiveApprovalEvent, LiveOrderAttempt
 from app.models.ml import MlModel, MlTrainingRun, MlWorkerLock, MlWorkerRun
 from app.models.paper import PaperOrder, PaperTrade
 from app.models.risk import RiskEvent, RiskState
@@ -33,4 +34,7 @@ __all__ = [
     "RiskEvent",
     "PaperOrder",
     "PaperTrade",
+    "LiveApproval",
+    "LiveApprovalEvent",
+    "LiveOrderAttempt",
 ]
