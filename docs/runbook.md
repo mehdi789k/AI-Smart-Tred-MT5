@@ -1,4 +1,4 @@
-# Runbook (P0/P1/P2-T1/P2-T2/P2-T3/P2-T4/P2-T5/P3-T1/P3-T2/P3-T3/P3-T4/P4-T1/P4-T2)
+# Runbook (P0/P1/P2-T1/P2-T2/P2-T3/P2-T4/P2-T5/P3-T1/P3-T2/P3-T3/P3-T4/P4-T1/P4-T2/P4-T3/P4-T4/P5-T1/P5-T2)
 
 - **تاریخ:** ۲۰۲۶-۱۲-۱۴
 - **وضعیت:** P0 foundation، P1 (schema/whitelist/ingest/sync API)، P2-T1 (backtest engine بدون lookahead)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی)، P2-T4 (API استراتژی/نسخهها)، P2-T5 (پایداری اجرای بکتست)، P3-T1 (متریکهای بکتست)، P3-T2 (خروجی CSV/JSON)، P3-T3 (حذف اجرا)، P3-T4 (بهینهسازی walk-forward)، P4-T1 (گیت ریسک)، P4-T2 (گیت اجرا)، P4-T3 (کد استراتژی: upload/download/diff) و P4-T4 (امنیت/opt-in/audit) تکمیل شد؛ P5-T1 (ویژگی/برچسب/سپلیت بدون لوور) و P5-T2 (آموزش/متریک/artifact با سقف حجم) هم تکمیل شد؛ هیچ کد ترید/اجرا زنده‌ای نیست؛ پیش‌فرض paper-only.
