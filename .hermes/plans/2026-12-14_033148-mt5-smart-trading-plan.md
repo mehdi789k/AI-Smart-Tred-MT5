@@ -456,11 +456,14 @@ docs/{adr,runbook.md,architecture.md}
 - **Commit:** `feat: add strategy code editor, upload, download, and version diff`
 
 #### P4-T4 — امنیت و شفافیت استراتژی سفارشی
+
 - **زمان:** ۱۵ دقیقه
 - **کار:** مستند ریسک، گزینهٔ صریح فعالسازی، محدودیت کاربر/مجوز، لاگ هر اجرا، امکان غیرفعالسازی/حذف. اگر arbitrary Python غیرایزوله است، بهطور پیشفرض غیرفعال. یک `SECURITY.md` مختصر.
 - **تست:** تست non-executable پیشفرض (کد سفارشی بدون گزینه اجرا نمیشود) و audit.
-- **اعتبارسنجی:** `pytest backend/tests/test_custom_security.py -q` → `1 passed`؛ review دستی ADR/security.
-- **Commit:** `docs: define custom strategy execution and security boundaries`
+- **اعتبارسنجی:** `pytest backend/tests/test_custom_security.py -q` → پاس (۵ تست).
+- **Commit:** `TBD`.
+
+**وضعیت اجرا:** completed. migration 0005 adds `strategies.allow_python_execution` (default false) and `strategy_execution_logs`. `execution_policy.evaluate_execution` requires BOTH the global `custom_strategy_execution_enabled` opt-in AND the per-strategy opt-in, and always writes an audit row (sha256 of code, allowed, reason). The endpoint `POST /api/strategies/{id}/versions/{version}/execution-check` never executes code (`executed=false`). `docs/SECURITY.md` documents the default posture, audit fields, sandbox gaps and the checklist required before real execution. Scope: policy/audit only, no runner execution, no per-user auth. Next: P5 ML.
 
 ---
 
