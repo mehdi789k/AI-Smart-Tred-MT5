@@ -554,11 +554,14 @@ docs/{adr,runbook.md,architecture.md}
 **وضعیت اجرا:** completed. migration 0010 adds `score_snapshots` (strategy/model/backtest links, component/weights/config JSON, immutable totals) and `score_weight_changes` (new vs previous flat weights, reason, timestamp). `backend/app/services/scoring_persistence.py` writes snapshots with the full component map and weights, lists them with a hard cap of 200 (`SnapshotLimitError` beyond), and appends weight changes with the previous flat weights. `backend/app/api/routes/scoring.py` exposes `POST /api/scores` (create snapshot from strategy/ML metrics + optional weights/config), `GET /api/scores?symbol=&timeframe=&limit=` (limit 1..200 enforced by Query), `GET /api/scores/weights`, and `POST /api/scores/weights` (201, 422 on invalid sums/shares). API responses rebuild shares from the audited flat weights, so `GET /weights` reflects the latest change. `test_scoring_persistence.py` (4 tests) covers snapshot immutability after a weight change (same id/total/components/weights), new snapshots using new weights while old ones stay untouched, audit entries recording previous weights, and API validation (bad group totals, bad shares, limit 0/1000 → 422, limit 200 → 200). Scope: no comparison page/UI yet and weight changes are not applied retroactively by design. Next: P6-T3.
 
 #### P6-T3 — تفکیک امتیاز استراتژی/ML و شفافیت
+
 - **زمان:** ۱۵ دقیقه
 - **کار:** نمایش جداگانهٔ score استراتژی و ML و ترکیب؛ دلیل ترکیب؛ اگر ML فیلتر است، score ML نباید بهعنوان عمل مستقل جا بینجامد.
 - **تست:** `test_scoring_separation.py` — با ML خنثی، score استراتژی تغییر نمیکند (یا فقط وزن صریح).
-- **اعتبارسنجی:** `pytest backend/tests/test_scoring_separation.py -q` → `1 passed`.
-- **Commit:** `feat: separate strategy and ML scores with explanation`
+- **اعتبارسنجی:** `pytest backend/tests/test_scoring_separation.py -q` → پاس (۵ تست).
+- **Commit:** `TBD`.
+
+**وضعیت اجرا:** completed. `backend/app/services/scoring_separation.py` (facade root `scoring_separation.py`) turns a `ScoreResult` into `SeparatedScore` with per-component `score`/`weight`/`weighted` contributions for strategy and ML, plus `ml_role` (`component`, `filter`, `none`), `combination`, an explanatory string, and `ml_counts_toward_total`. In `component` role the total is the weighted sum and ML contributions keep their weights; in `filter`/`none` roles ML weights are zeroed, the total equals the strategy score, and the explanation explicitly states ML must not be read as independent strategy performance. `test_scoring_separation.py` (5 tests) covers neutral ML leaving the strategy score unchanged while the combined total may differ, filter exclusion (total == strategy, ML weights/weighted contributions zero), component role reconciling contributions with the total and keeping ML weights, none-role reporting ML without using it, and rejection of an invalid role. Scope: presentation/separation layer only; no UI or API exposure yet. Next: P7 (execution/readiness) or docs consolidation.
 
 ---
 
