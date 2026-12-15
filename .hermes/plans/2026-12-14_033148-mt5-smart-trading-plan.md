@@ -490,11 +490,14 @@ docs/{adr,runbook.md,architecture.md}
 **وضعیت اجرا:** completed. `backend/app/services/ml/train.py` provides `train_model` (chronological train/val split via `time_series_split` with purge=horizon, embargo=1, LogisticRegression baseline), metrics (accuracy/precision/recall/f1, n_val, positive_rate, baseline accuracy, overfit gap), and metadata (schema_version, features, row ranges, sklearn version, trained_at). `serialize_model`/`deserialize_model` enforce `MAX_MODEL_BYTES` (1 MiB default) before/after load, raising `ModelTooLargeError`; `train_and_persist` serializes BEFORE creating the `ml_training_runs` row, so an oversized model leaves zero rows. API `POST/GET /api/ml/training/runs[/{id}]` returns 422 on oversize/insufficient data with no row written. `test_ml_train.py` (9 tests) covers metrics, persistence + sha256/bytes, oversize serialize, oversize persist (no row), insufficient data, API success/422/list/fetch, and the training-set helper. Scope: single train/val split (no full walk-forward CV yet), logistic regression only, artifact stored in DB. Next: P5-T3.
 
 #### P5-T3 — ثبت مدل، promotion و یکتایی نماد/تایمفریم
+
 - **زمان:** ۲۰ دقیقه
 - **کار:** `ml/models.py`/repository: یک مدل تولیدی فعال برای هر (symbol, timeframe) با نسخه؛ history غیرقابل تغییر؛ promotion با معیار/تأیید (پیشفرض manual یا policy). مدل ناسازگار با features 422.
 - **تست:** `test_ml_model_registry.py` — promotion نسخهٔ جدید؛ فقط یکی فعال؛ تداخل نماد/تایمفریم رد؛ feature schema mismatch.
-- **اعتبارسنجی:** `pytest backend/tests/test_ml_model_registry.py -q` → `2 passed`.
-- **Commit:** `feat: add ML model registry and production promotion`
+- **اعتبارسنجی:** `pytest backend/tests/test_ml_model_registry.py -q` → پاس (۷ تست).
+- **Commit:** `TBD`.
+
+**وضعیت اجرا:** completed. migration 0007 adds `ml_models` with a unique (symbol, timeframe, version) constraint and a partial unique index ensuring one active model per key. `backend/app/services/ml/registry.py` provides `register_model`/`register_model_from_run` (version = max+1 per key, status `candidate`), `promote_model` (archives the previous active model, sets `promoted_at`), `reject_model`, and `list_models` filters. Schema validation rejects unknown feature columns or unsupported `schema_version` with `FeatureSchemaMismatchError`; promoting an already-active or rejected model raises `PromotionError` (API maps it to 409). Immutable fields (feature_columns, metrics, artifact) are never mutated; only lifecycle fields change. API `POST /api/ml/models` (from a training run), `POST /api/ml/models/{id}/promote`, `GET /api/ml/models?symbol=&timeframe=&active_only=`. `ml/models.py` is a facade. `test_ml_model_registry.py` (7 tests) covers single-active invariant, version increments, already-active conflict, schema mismatch with zero rows, immutable history, filtering/active queries, and the API flow incl. 404/409. Scope: manual promotion only (no policy/auto-approval yet), artifacts stored in DB. Next: P5-T4.
 
 #### P5-T4 — آموزش زمانبندیشده و idempotent
 - **زمان:** ۲۰ دقیقه

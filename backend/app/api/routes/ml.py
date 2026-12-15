@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -7,7 +8,15 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
-from app.models.ml import MlTrainingRun
+from app.models.ml import MlModel, MlTrainingRun
+from app.services.ml.registry import (
+    FeatureSchemaMismatchError,
+    ModelNotFoundError,
+    PromotionError,
+    promote_model,
+    register_model_from_run,
+)
+from app.services.ml.registry import list_models as list_models_service
 from app.services.ml.train import (
     MAX_MODEL_BYTES,
     InsufficientTrainingDataError,
@@ -50,6 +59,83 @@ class TrainingRunResponse(BaseModel):
     artifact_bytes: int
     artifact_sha256: str
     feature_columns: list[str]
+
+
+class ModelRegisterRequest(BaseModel):
+    run_id: int
+
+
+class ModelResponse(BaseModel):
+    id: int
+    symbol: str
+    timeframe: str
+    version: int
+    model_type: str
+    status: str
+    is_active: bool
+    schema_version: str
+    metrics: dict[str, float]
+    artifact_bytes: int
+    artifact_sha256: str
+    feature_columns: list[str]
+    promoted_at: datetime | None
+
+
+@router.post("/ml/models", response_model=ModelResponse, status_code=201)
+def register_model(payload: ModelRegisterRequest, db: DbSession) -> ModelResponse:
+    run = db.get(MlTrainingRun, payload.run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="training run not found")
+    try:
+        model = register_model_from_run(db, run)
+    except FeatureSchemaMismatchError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _model_response(model)
+
+
+@router.post("/ml/models/{model_id}/promote", response_model=ModelResponse)
+def promote(model_id: int, db: DbSession) -> ModelResponse:
+    try:
+        model = promote_model(db, model_id)
+    except ModelNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PromotionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return _model_response(model)
+
+
+@router.get("/ml/models", response_model=list[ModelResponse])
+def list_models_endpoint(
+    db: DbSession,
+    symbol: str | None = None,
+    timeframe: str | None = None,
+    active_only: bool = False,
+) -> list[ModelResponse]:
+    models = list_models_service(
+        db,
+        symbol=symbol,
+        timeframe=timeframe,
+        active_only=active_only,
+    )
+    return [_model_response(model) for model in models]
+
+
+def _model_response(model: MlModel) -> ModelResponse:
+    return ModelResponse(
+        id=model.id,
+        symbol=model.symbol,
+        timeframe=model.timeframe,
+        version=model.version,
+        model_type=model.model_type,
+        status=model.status,
+        is_active=model.is_active,
+        schema_version=model.schema_version,
+        metrics=model.metrics,
+        artifact_bytes=model.artifact_bytes,
+        artifact_sha256=model.artifact_sha256,
+        feature_columns=model.feature_columns,
+        promoted_at=model.promoted_at,
+    )
 
 
 @router.post(
