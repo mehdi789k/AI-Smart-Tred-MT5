@@ -16,6 +16,8 @@ type Snapshot = {
 type Weights = {
   strategy_total: number;
   ml_total: number;
+  strategy_shares: Record<string, number>;
+  ml_shares: Record<string, number>;
   flat_weights: Record<string, number>;
   last_change: { reason: string | null } | null;
 };
@@ -47,6 +49,11 @@ const emptyForm = {
 export default function Scoring() {
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [weights, setWeights] = useState<Weights | null>(null);
+  const [weightForm, setWeightForm] = useState({
+    strategy_total: "0.75",
+    ml_total: "0.25",
+    reason: "",
+  });
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -62,6 +69,11 @@ export default function Scoring() {
       ]);
       setSnapshots(rows);
       setWeights(weightRows);
+      setWeightForm({
+        strategy_total: String(weightRows.strategy_total),
+        ml_total: String(weightRows.ml_total),
+        reason: "",
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "خطای دریافت امتیازها");
     } finally {
@@ -115,6 +127,33 @@ export default function Scoring() {
     }
   }
 
+  async function updateWeights() {
+    if (!weights) return;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await apiFetch<Weights>("/api/scores/weights", {
+        method: "POST",
+        body: JSON.stringify({
+          weights: {
+            strategy_total: Number(weightForm.strategy_total),
+            ml_total: Number(weightForm.ml_total),
+            strategy_shares: weights.strategy_shares,
+            ml_shares: weights.ml_shares,
+          },
+          reason: weightForm.reason.trim() || "ui update",
+        }),
+      });
+      setMessage("وزن‌های امتیاز بهروزرسانی شد");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "تغییر وزن‌ها ناموفق بود");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">امتیاز</h1>
@@ -137,6 +176,44 @@ export default function Scoring() {
                 آخرین تغییر: {weights.last_change.reason ?? "—"}
               </p>
             ) : null}
+            <div className="mt-2 flex flex-wrap items-end gap-2">
+              <label className="text-sm">
+                استراتژی (مجموع)
+                <input
+                  value={weightForm.strategy_total}
+                  onChange={(event) =>
+                    setWeightForm({ ...weightForm, strategy_total: event.target.value })
+                  }
+                  className="mr-2 w-24 rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
+                />
+              </label>
+              <label className="text-sm">
+                ML (مجموع)
+                <input
+                  value={weightForm.ml_total}
+                  onChange={(event) =>
+                    setWeightForm({ ...weightForm, ml_total: event.target.value })
+                  }
+                  className="mr-2 w-24 rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
+                />
+              </label>
+              <label className="text-sm">
+                دلیل
+                <input
+                  value={weightForm.reason}
+                  onChange={(event) => setWeightForm({ ...weightForm, reason: event.target.value })}
+                  className="mr-2 w-40 rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void updateWeights()}
+                className="rounded-md bg-amber-600 px-3 py-1 disabled:opacity-50"
+              >
+                تغییر وزن‌ها
+              </button>
+            </div>
           </div>
         ) : (
           <Loading />

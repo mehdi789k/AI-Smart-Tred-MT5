@@ -720,3 +720,13 @@ docs/{adr,runbook.md,architecture.md}
 - **Commit:** `feat: add scoring dashboard page`
 
 **وضعیت اجرا:** completed. `test_scoring_api.py` (1 test) creates a snapshot through `POST /api/scores`, verifies `score_total` and components, lists it, and loads default weights. Frontend `/scoring` shows weights/flat components and last change, a metrics form (strategy + ML, optional IDs), and a table of recent snapshots with transparent components; 9 frontend smoke tests pass. Scope: scoring read/create UI; weight-change form and real ML/strategy runs are not wired, and no live trading.
+
+
+#### P9-T4 — فرم تغییر وزن‌های امتیاز
+- **زمان:** ۱۵ دقیقه
+- **کار:** فرم مجموع استراتژی/ML + دلیل؛ ارسال `POST /api/scores/weights`؛ بهروزرسانی وضعیت وزن‌ها؛ تست API تغییر وزن با 0.6/0.4.
+- **تست:** `test_scoring_api.py` — تغییر وزن‌ها و خواندن مجدد؛ smoke UI.
+- **اعتبارسنجی:** `pytest backend/tests/test_scoring_api.py -q` → `1 passed`؛ build/smoke.
+- **Commit:** `feat: add scoring weights change form`
+
+**وضعیت اجرا:** completed. `/scoring` now has a weights form (strategy/ML totals + reason) that posts to `POST /api/scores/weights` using the current component shares, then reloads the settings; the API test updates weights to 0.6/0.4, verifies the stored last-change reason and re-read totals. 1 backend scoring test passes and 9 frontend smoke tests pass. Scope: scoring weights only; no live trading, and real MT5/Postgres integration remains unverified.

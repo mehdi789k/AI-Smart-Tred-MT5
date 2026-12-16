@@ -82,3 +82,23 @@ def test_create_list_and_weights(client: TestClient) -> None:
     assert weights.status_code == 200
     assert weights.json()["strategy_total"] > 0
     assert weights.json()["ml_total"] > 0
+
+    updated = client.post(
+        "/api/scores/weights",
+        json={
+            "weights": {
+                "strategy_total": 0.6,
+                "ml_total": 0.4,
+                "strategy_shares": weights.json()["strategy_shares"],
+                "ml_shares": weights.json()["ml_shares"],
+            },
+            "reason": "test update",
+        },
+    )
+    assert updated.status_code == 201
+    assert updated.json()["strategy_total"] == 0.6
+    assert updated.json()["ml_total"] == 0.4
+    assert updated.json()["last_change"]["reason"] == "test update"
+    fetched = client.get("/api/scores/weights").json()
+    assert fetched["strategy_total"] == 0.6
+    assert fetched["ml_total"] == 0.4
