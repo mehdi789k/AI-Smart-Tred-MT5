@@ -9,6 +9,7 @@ const links = [
   { to: "/risk", label: "ریسک" },
   { to: "/logs", label: "لاگها" },
   { to: "/backups", label: "بکاپ" },
+  { to: "/live", label: "گیت زنده" },
   { to: "/settings", label: "تنظیمات" },
 ];
 

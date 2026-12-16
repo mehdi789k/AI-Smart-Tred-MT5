@@ -80,6 +80,43 @@ const apiFetch = vi.hoisted(() =>
         contract_size: 100,
       };
     }
+    if (path === "/api/live/approvals") {
+      return [
+        {
+          id: 1,
+          account: "ACC-1",
+          server: "SRV-1",
+          connection_id: "conn-1",
+          policy_hash: "a".repeat(64),
+          active: true,
+          revoked_at: null,
+        },
+      ];
+    }
+    if (path === "/api/live/kill-switch") {
+      return {
+        active: false,
+        reason: "",
+        actor: "",
+        updated_at: "2026-12-16T10:00:00+00:00",
+      };
+    }
+    if (path === "/api/live/attempts") {
+      return [
+        {
+          id: 1,
+          account: "ACC-1",
+          server: "SRV-1",
+          connection_id: "conn-1",
+          symbol: "EURUSD",
+          strategy_id: 1,
+          volume: 0.1,
+          decision: "denied",
+          code: "kill_switch_active",
+          created_at: "2026-12-16T10:00:00+00:00",
+        },
+      ];
+    }
     if (path === "/api/backups") {
       return [
         {
@@ -264,6 +301,13 @@ describe("dashboard smoke", () => {
     await user.click(screen.getByLabelText("انتخاب"));
     await user.click(screen.getByRole("button", { name: "بازیابی در staging" }));
     expect(await screen.findByText(/restored-b1/)).toBeInTheDocument();
+  });
+
+  it("shows live gate approvals, kill switch, and attempts", async () => {
+    setToken("existing-token");
+    renderApp("/live");
+    expect(await screen.findByRole("heading", { name: "گیت زنده" })).toBeInTheDocument();
+    expect((await screen.findAllByText("ACC-1")).length).toBeGreaterThan(0);
   });
 
   it("filters positions and orders by symbol", async () => {

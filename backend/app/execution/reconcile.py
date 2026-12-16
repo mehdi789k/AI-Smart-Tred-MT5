@@ -47,6 +47,10 @@ def kill_switch_active(db: Session) -> bool:
     return bool(_state_row(db).active)
 
 
+def get_kill_switch(db: Session) -> KillSwitchState:
+    return _state_row(db)
+
+
 def set_kill_switch(
     db: Session, *, active: bool, reason: str, actor: str
 ) -> KillSwitchState:

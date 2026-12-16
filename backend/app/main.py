@@ -7,6 +7,7 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.backtests import router as backtests_router
 from app.api.routes.backup import router as backup_router
 from app.api.routes.dashboard import router as dashboard_router
+from app.api.routes.live import router as live_router
 from app.api.routes.ml import router as ml_router
 from app.api.routes.optimizer import router as optimizer_router
 from app.api.routes.risk import router as risk_router
@@ -25,6 +26,7 @@ app.include_router(optimizer_router)
 app.include_router(backtests_router)
 app.include_router(backup_router)
 app.include_router(auth_router)
+app.include_router(live_router)
 app.include_router(dashboard_router)
 app.include_router(scoring_router)
 app.include_router(risk_router)

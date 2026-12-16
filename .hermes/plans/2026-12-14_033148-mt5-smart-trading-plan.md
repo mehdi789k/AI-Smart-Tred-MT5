@@ -700,3 +700,13 @@ docs/{adr,runbook.md,architecture.md}
 - **Commit:** `feat: add backend bearer auth with hashed passwords and tokens`
 
 **وضعیت اجرا:** completed. migration 0016 adds `users` (unique username, PBKDF2 hash, role, active) and `auth_tokens` (unique SHA-256 token hash, expiry, revoked_at). `backend/app/services/auth.py` implements PBKDF2-HMAC-SHA256 (260k iterations, per-password salt), opaque 32-byte tokens stored only hashed with a 24h TTL, `create_user` (username/password policy, duplicate rejection), `authenticate`, `issue_token`, `get_user_for_token` (naive/aware UTC normalization for SQLite), and `revoke_token`. `backend/app/api/routes/auth.py` exposes `POST /api/auth/login`, `GET /api/auth/me`, and `POST /api/auth/logout`; invalid credentials/missing/revoked/expired tokens return 401. `test_auth_api.py` (3 tests) covers login → me → logout revocation, bad credentials/missing/invalid tokens, and password/duplicate policy. No default credentials or secrets are in code; the frontend now has real `/api/auth/login` and `/api/auth/me` endpoints to use instead of mocks. Scope: bearer auth for the paper dashboard; no live trading, no production restore, no real MT5/Postgres integration.
+
+
+#### P9-T2 — مدیریت approval و kill switch (API/UI)
+- **زمان:** ۲۰ دقیقه
+- **کار:** list approvals، revoke با تأیید، status/فعال‌سازی kill switch با دلیل/actor، list attempts؛ UI `/live` با تأیید و نمایش.
+- **تست:** `test_live_admin_api.py` — list/revoke/404، toggle kill switch و 422 بدون reason، list attempts.
+- **اعتبارسنجی:** `pytest backend/tests/test_live_admin_api.py -q` → `3 passed`؛ build/smoke فرانت.
+- **Commit:** `feat: add live approval and kill-switch admin UI`
+
+**وضعیت اجرا:** completed. `backend/app/api/routes/live.py` adds `GET /api/live/approvals`, `POST /api/live/approvals/{id}/revoke` (404 unknown, reason/actor required), `GET/POST /api/live/kill-switch` (422 without reason/actor), and `GET /api/live/attempts`; `get_kill_switch` was added to reconcile.py. `test_live_admin_api.py` (3 tests) covers listing/revoking bindings, kill-switch enable/disable with validation, and newest-first attempts. The `/live` page shows approvals with revoke (confirmation), kill-switch state and a reason/actor form (confirmation), and recent attempts; 8 frontend smoke tests pass. Scope: administration/audit only — no new broker submissions, no live trading, and real MT5/Postgres integration remains unverified.
