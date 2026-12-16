@@ -1,6 +1,12 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "/api";
 const TOKEN_KEY = "smart_trade_token";
 
+/** Accept both "/orders" and "/api/orders" callers (pages historically used the latter). */
+function buildUrl(path: string): string {
+  if (API_BASE === "/api" && path.startsWith("/api/")) return path;
+  return `${API_BASE}${path}`;
+}
+
 export class ApiError extends Error {
   readonly status: number;
 
@@ -31,7 +37,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   }
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await fetch(buildUrl(path), {
     ...init,
     headers,
     credentials: "include",
