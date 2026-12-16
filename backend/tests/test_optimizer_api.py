@@ -6,6 +6,7 @@ import pytest
 from app.core.db import get_db
 from app.main import app
 from app.models import Bar, Base, Strategy, Symbol
+from app.services.auth import create_user
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -72,6 +73,32 @@ def client():
     app.dependency_overrides[get_db] = _override_get_db
     _seed()
     try:
+        db = TestingSessionLocal()
+        try:
+            create_user(db, username="tester", password="correct horse")
+        finally:
+            db.close()
+        with TestClient(app) as test_client:
+            login = test_client.post(
+                "/api/auth/login",
+                json={"username": "tester", "password": "correct horse"},
+            )
+            assert login.status_code == 200
+            test_client.headers["Authorization"] = f"Bearer {login.json()['token']}"
+            yield test_client
+    finally:
+        if previous is None:
+            app.dependency_overrides.pop(get_db, None)
+        else:
+            app.dependency_overrides[get_db] = previous
+
+
+@pytest.fixture()
+def anon_client():
+    previous = app.dependency_overrides.get(get_db)
+    app.dependency_overrides[get_db] = _override_get_db
+    _seed()
+    try:
         with TestClient(app) as test_client:
             yield test_client
     finally:
@@ -118,3 +145,20 @@ def test_optimizer_rejects_insufficient_bars(client: TestClient) -> None:
         },
     )
     assert response.status_code == 422
+
+
+def test_optimizer_requires_auth(anon_client: TestClient) -> None:
+    response = anon_client.post(
+        "/api/optimize",
+        json={
+            "strategy_id": 1,
+            "symbol": "EURUSD",
+            "timeframe": "M1",
+            "start_time": "2026-12-01T09:00:00+00:00",
+            "end_time": "2026-12-02T09:00:00+00:00",
+            "parameter_grid": {"fast": [3], "slow": [10], "allow_short": [True]},
+            "in_sample_size": 40,
+            "out_of_sample_size": 30,
+        },
+    )
+    assert response.status_code == 401

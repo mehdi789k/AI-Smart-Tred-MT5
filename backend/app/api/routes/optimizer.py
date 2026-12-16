@@ -8,8 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.routes.auth import current_user
 from app.core.db import get_db
-from app.models import Bar, Strategy, Symbol
+from app.models import Bar, Strategy, Symbol, User
 from app.schemas.optimizer import OptimizeRequest, OptimizeResponse
 from app.services.backtest.costs import CostModel
 from app.services.optimizer.run import OptimizerConfig, optimize_walk_forward
@@ -42,7 +43,11 @@ def _bars_for(db: Session, symbol: str, timeframe: str, start: str, end: str) ->
 
 
 @router.post("/optimize", response_model=OptimizeResponse)
-def optimize(payload: OptimizeRequest, db: DbSession) -> OptimizeResponse:
+def optimize(
+    user: Annotated[User, Depends(current_user)],
+    payload: OptimizeRequest,
+    db: DbSession,
+) -> OptimizeResponse:
     strategy = db.get(Strategy, payload.strategy_id)
     if strategy is None:
         raise HTTPException(status_code=404, detail="strategy_not_found")

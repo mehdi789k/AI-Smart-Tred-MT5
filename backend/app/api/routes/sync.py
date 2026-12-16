@@ -10,7 +10,9 @@ from sqlalchemy.orm import Session
 
 from app.adapters.mt5_client import MT5Client
 from app.api.deps import get_mt5_client
+from app.api.routes.auth import current_user
 from app.core.db import get_db
+from app.models import User
 from app.models.bar import DataSyncState
 from app.models.symbol import Symbol
 from app.schemas.sync import DataStatusResponse, SyncBarsRequest, SyncBarsResponse
@@ -25,7 +27,12 @@ Mt5Client = Annotated[MT5Client, Depends(get_mt5_client)]
 
 
 @router.post("/sync/bars", response_model=SyncBarsResponse)
-def sync_bars(payload: SyncBarsRequest, db: DbSession, api: Mt5Client) -> SyncBarsResponse:
+def sync_bars(
+    user: Annotated[User, Depends(current_user)],
+    payload: SyncBarsRequest,
+    db: DbSession,
+    api: Mt5Client,
+) -> SyncBarsResponse:
     correlation_id = uuid.uuid4().hex
     logger.info(
         "sync_start",
@@ -74,6 +81,7 @@ def sync_bars(payload: SyncBarsRequest, db: DbSession, api: Mt5Client) -> SyncBa
 
 @router.get("/data/status", response_model=list[DataStatusResponse])
 def data_status(
+    user: Annotated[User, Depends(current_user)],
     db: DbSession,
     symbol: str | None = None,
     timeframe: str | None = None,

@@ -9,8 +9,9 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.api.routes.auth import current_user
 from app.core.db import get_db
-from app.models import Bar, PaperOrder, PaperTrade, RiskState, Symbol
+from app.models import Bar, PaperOrder, PaperTrade, RiskState, Symbol, User
 
 router = APIRouter(prefix="/api", tags=["dashboard"])
 DbSession = Annotated[Session, Depends(get_db)]
@@ -49,6 +50,7 @@ def _order_payload(order: PaperOrder) -> dict:
 
 @router.get("/positions")
 def list_positions(
+    user: Annotated[User, Depends(current_user)],
     symbol: str | None = Query(default=None),
     strategy_id: int | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
@@ -67,6 +69,7 @@ def list_positions(
 
 @router.get("/orders")
 def list_orders(
+    user: Annotated[User, Depends(current_user)],
     symbol: str | None = Query(default=None),
     status: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
@@ -85,6 +88,7 @@ def list_orders(
 
 @router.get("/equity")
 def get_equity(
+    user: Annotated[User, Depends(current_user)],
     strategy_id: int | None = Query(default=None),
     *,
     db: DbSession,
@@ -148,6 +152,7 @@ def _equity_curve(db: Session, strategy_id: int | None) -> list[dict]:
 
 @router.get("/bars")
 def list_bars(
+    user: Annotated[User, Depends(current_user)],
     symbol: str = Query(min_length=1),
     timeframe: str = Query(default="M1"),
     limit: int = Query(default=200, ge=1, le=500),

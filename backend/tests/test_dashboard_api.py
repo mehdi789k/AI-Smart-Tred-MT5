@@ -14,6 +14,7 @@ from app.models import (
     Strategy,
     Symbol,
 )
+from app.services.auth import create_user
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -135,6 +136,32 @@ def client():
     app.dependency_overrides[get_db] = _override_get_db
     _seed()
     try:
+        db = TestingSessionLocal()
+        try:
+            create_user(db, username="tester", password="correct horse")
+        finally:
+            db.close()
+        with TestClient(app) as test_client:
+            login = test_client.post(
+                "/api/auth/login",
+                json={"username": "tester", "password": "correct horse"},
+            )
+            assert login.status_code == 200
+            test_client.headers["Authorization"] = f"Bearer {login.json()['token']}"
+            yield test_client
+    finally:
+        if previous is None:
+            app.dependency_overrides.pop(get_db, None)
+        else:
+            app.dependency_overrides[get_db] = previous
+
+
+@pytest.fixture()
+def anon_client():
+    previous = app.dependency_overrides.get(get_db)
+    app.dependency_overrides[get_db] = _override_get_db
+    _seed()
+    try:
         with TestClient(app) as test_client:
             yield test_client
     finally:
@@ -186,3 +213,10 @@ def test_bars_endpoint_returns_ohlcv(client: TestClient) -> None:
     assert len(bars) == 3
     assert bars[0]["close"] == 1.102
     assert {"open", "high", "low", "close", "volume"} <= set(bars[0])
+
+
+def test_dashboard_routes_require_auth(anon_client: TestClient) -> None:
+    assert anon_client.get("/api/positions").status_code == 401
+    assert anon_client.get("/api/orders").status_code == 401
+    assert anon_client.get("/api/equity").status_code == 401
+    assert anon_client.get("/api/bars", params={"symbol": "EURUSD"}).status_code == 401

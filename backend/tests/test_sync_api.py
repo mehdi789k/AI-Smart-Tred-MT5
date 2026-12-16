@@ -7,6 +7,7 @@ from app.api.routes.sync import get_db as sync_get_db
 from app.api.routes.sync import get_mt5_client as sync_get_mt5_client
 from app.main import app
 from app.models import Base, Symbol
+from app.services.auth import create_user
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -39,6 +40,18 @@ app.dependency_overrides[sync_get_db] = _override_get_db
 app.dependency_overrides[sync_get_mt5_client] = _override_mt5_client
 
 
+def _login(client: TestClient) -> TestClient:
+    with TestingSessionLocal() as db:
+        create_user(db, username="tester", password="correct horse")
+    login = client.post(
+        "/api/auth/login",
+        json={"username": "tester", "password": "correct horse"},
+    )
+    assert login.status_code == 200
+    client.headers["Authorization"] = f"Bearer {login.json()['token']}"
+    return client
+
+
 @pytest.fixture(autouse=True)
 def _clean_db():
     Base.metadata.drop_all(engine)
@@ -55,7 +68,7 @@ def test_sync_bars_and_data_status() -> None:
         db.add(Symbol(mt5_symbol="EURUSD", is_tradeable=True, is_whitelist=True))
         db.commit()
 
-    client = TestClient(app)
+    client = _login(TestClient(app))
     response = client.post(
         "/api/sync/bars",
         json={
@@ -89,7 +102,7 @@ def test_sync_invalid_range_records_error_status() -> None:
         db.add(Symbol(mt5_symbol="EURUSD", is_tradeable=True, is_whitelist=True))
         db.commit()
 
-    client = TestClient(app)
+    client = _login(TestClient(app))
     response = client.post(
         "/api/sync/bars",
         json={
@@ -112,7 +125,7 @@ def test_sync_invalid_range_records_error_status() -> None:
 
 
 def test_sync_unknown_symbol_is_rejected() -> None:
-    client = TestClient(app)
+    client = _login(TestClient(app))
     response = client.post(
         "/api/sync/bars",
         json={
@@ -128,3 +141,18 @@ def test_sync_unknown_symbol_is_rejected() -> None:
         "/api/data/status",
         params={"symbol": "EURUSDX"},
     ).json() == []
+
+
+def test_sync_routes_require_auth() -> None:
+    client = TestClient(app)
+    assert client.get("/api/data/status").status_code == 401
+    assert client.post(
+        "/api/sync/bars",
+        json={
+            "symbol": "EURUSD",
+            "timeframe": "M1",
+            "start": "2026-01-01T00:00:00Z",
+            "end": "2026-01-01T00:03:00Z",
+            "offset_seconds": 0,
+        },
+    ).status_code == 401
