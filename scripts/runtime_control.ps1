@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Check', 'Start', 'Stop', 'Install', 'Guide', 'StartApi', 'StartWorker', 'StartWeb')]
+    [ValidateSet('Check', 'Start', 'Stop', 'Install', 'Guide', 'StartApi', 'StartWorker', 'StartWeb', 'StartAll', 'Status', 'Open', 'Register')]
     [string]$Action = 'Check',
     [switch]$Register
 )
@@ -110,9 +110,16 @@ function Start-Worker {
     Start-RecordedProcess -Name 'Worker' -FilePath $VenvPython `
         -Arguments '-m workers.runtime --interval 60' `
         -WorkingDirectory (Join-Path $Root 'backend') -StdOut 'worker.out' -StdErr 'worker.err'
-    Start-Sleep -Seconds 2
-    Write-Log 'worker started (paper loop; DB lock protects duplicate cycles)'
-    return $true
+    $deadline = (Get-Date).AddSeconds(8)
+    while ((Get-Date) -lt $deadline) {
+        if (@(Get-WorkerProcesses).Count -gt 0) {
+            Write-Log 'worker running (paper loop; DB lock protects duplicate cycles)'
+            return $true
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    Write-Log 'ERROR: worker did not stay running; see logs/worker.err'
+    return $false
 }
 
 function Start-Web {
@@ -206,6 +213,11 @@ function Check-All {
     }
 
     Check-Item 'Python venv' (Test-Path $VenvPython) $VenvPython
+    $pyVersion = ''
+    if (Test-Path $VenvPython) {
+        $pyVersion = (& $VenvPython -c "import sys; print(str(sys.version_info.major) + '.' + str(sys.version_info.minor))" 2>$null)
+    }
+    Check-Item 'Python version' ($pyVersion -in @('3.13', '3.14')) "$pyVersion"
     Check-Item 'Node/npm' ([bool](Get-Command npm -ErrorAction SilentlyContinue)) ''
     Check-Item 'PostgreSQL port' (Test-Port -Port 5432) 'localhost:5432'
     Check-Item 'MT5 terminal' ([bool](Get-Process -Name terminal64 -ErrorAction SilentlyContinue)) 'terminal64.exe'
@@ -239,6 +251,34 @@ function Check-All {
     } else {
         Write-Host '[WARN] Paper worker is not running (start with option 3)'
     }
+    if (Test-Path (Join-Path $Root '.env')) {
+        Write-Host '[OK]   .env present'
+    } else {
+        Write-Host '[WARN] .env missing; run --install (it copies .env.example) or create it'
+    }
+    $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    if ($task) {
+        Write-Host '[OK]   Logon task registered: AI Smart MT5 Stack'
+    } else {
+        Write-Host '[WARN] Logon task not registered; run --install with elevation or --register (manual --start works)'
+    }
+    $backupDir = Join-Path $Root 'backups'
+    if (Test-Path $backupDir) {
+        $latest = Get-ChildItem -Path $backupDir -Filter *.dump -File -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($latest) {
+            $ageHours = [math]::Round(((Get-Date) - $latest.LastWriteTime).TotalHours, 1)
+            if ($ageHours -le 26) {
+                Write-Host "[OK]   Latest backup: $($latest.Name) (${ageHours}h old)"
+            } else {
+                Write-Host "[WARN] Latest backup is ${ageHours}h old (target <=26h)"
+            }
+        } else {
+            Write-Host '[WARN] No backup dump found in backups; run a backup/restore drill'
+        }
+    } else {
+        Write-Host '[WARN] backups directory missing'
+    }
 
     if ($script:failures -gt 0) {
         Write-Log "check failed with $($script:failures) error(s)"
@@ -248,36 +288,97 @@ function Check-All {
     return 0
 }
 
-function Install-All {
-    if (-not (Test-Path $VenvPython)) {
-        Write-Log 'creating virtual environment'
-        & py -3.14 -m venv (Join-Path $Root '.venv')
-        if ($LASTEXITCODE -ne 0) {
-            Write-Log 'ERROR: python -m venv failed; install Python 3.13/3.14 and retry'
-            return 2
+function New-VenvIfMissing {
+    if (Test-Path $VenvPython) { return $true }
+    $baseExe = $null
+    $baseArgs = @()
+    $pyCmd = Get-Command py -ErrorAction SilentlyContinue
+    if ($pyCmd) {
+        foreach ($spec in @('-3.14', '-3.13')) {
+            & py $spec -c "import sys; raise SystemExit(0 if (3,13) <= sys.version_info[:2] < (3,15) else 1)" 2>$null
+            if ($LASTEXITCODE -eq 0) { $baseExe = 'py'; $baseArgs = @($spec); break }
         }
     }
-    & $VenvPython -m pip install --upgrade pip
-    if ($LASTEXITCODE -ne 0) { return 2 }
-    & $VenvPython -m pip install -e ".[dev,mt5]"
-    if ($LASTEXITCODE -ne 0) {
-        Write-Log 'ERROR: pip install failed; inspect the output above'
-        return 2
+    if (-not $baseExe) {
+        $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
+        if ($pythonCmd) {
+            & python -c "import sys; raise SystemExit(0 if (3,13) <= sys.version_info[:2] < (3,15) else 1)" 2>$null
+            if ($LASTEXITCODE -eq 0) { $baseExe = 'python'; $baseArgs = @() }
+        }
     }
+    if (-not $baseExe) {
+        Write-Log 'ERROR: Python 3.13/3.14 not found; install one and retry'
+        return $false
+    }
+    Write-Log "creating virtual environment with $baseExe $($baseArgs -join ' ')"
+    & $baseExe @baseArgs -m venv (Join-Path $Root '.venv')
+    if ($LASTEXITCODE -ne 0) {
+        Write-Log 'ERROR: python -m venv failed; install Python 3.13/3.14 and retry'
+        return $false
+    }
+    return $true
+}
+
+function Register-Task {
+    try {
+        $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
+            -Argument "-NoProfile -ExecutionPolicy Bypass -File '$PSCommandPath' -Action StartAll"
+        $trigger = New-ScheduledTaskTrigger -AtLogOn
+        $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+            -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+        Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+        Write-Log "registered logon task $TaskName (restart on failure x3)"
+        return $true
+    } catch {
+        Write-Log "ERROR: could not register scheduled task: $($_.Exception.Message)"
+        return $false
+    }
+}
+
+function Install-All {
+    $ErrorActionPreference = 'Continue'
+    if (-not (New-VenvIfMissing)) { return 2 }
+
+    Write-Log 'pip upgrade'
+    $out = & $VenvPython -m pip install --upgrade pip 2>&1
+    $code = $LASTEXITCODE
+    $out | ForEach-Object { Write-Host $_ }
+    $out | Add-Content -Path $LogFile -Encoding UTF8
+    if ($code -ne 0) { Write-Log 'ERROR: pip upgrade failed'; return 2 }
+
+    Write-Log 'pip install -e .[dev,mt5]'
+    $out = & $VenvPython -m pip install -e ".[dev,mt5]" 2>&1
+    $code = $LASTEXITCODE
+    $out | ForEach-Object { Write-Host $_ }
+    $out | Add-Content -Path $LogFile -Encoding UTF8
+    if ($code -ne 0) { Write-Log 'ERROR: pip install failed; inspect the output above'; return 2 }
+
     Push-Location $WebDir
     try {
-        & npm install
-        if ($LASTEXITCODE -ne 0) { Write-Log 'ERROR: npm install failed'; return 2 }
-        & npm run build
-        if ($LASTEXITCODE -ne 0) { Write-Log 'ERROR: web build failed'; return 2 }
+        Write-Log 'npm install'
+        $out = & npm install 2>&1
+        $code = $LASTEXITCODE
+        $out | ForEach-Object { Write-Host $_ }
+        $out | Add-Content -Path $LogFile -Encoding UTF8
+        if ($code -ne 0) { Write-Log 'ERROR: npm install failed'; return 2 }
+
+        Write-Log 'npm run build'
+        $out = & npm run build 2>&1
+        $code = $LASTEXITCODE
+        $out | ForEach-Object { Write-Host $_ }
+        $out | Add-Content -Path $LogFile -Encoding UTF8
+        if ($code -ne 0) { Write-Log 'ERROR: web build failed'; return 2 }
     } finally {
         Pop-Location
     }
-    & $VenvPython -m alembic -c alembic.ini upgrade head
-    if ($LASTEXITCODE -ne 0) {
-        Write-Log 'ERROR: alembic upgrade failed'
-        return 2
-    }
+
+    Write-Log 'alembic upgrade head'
+    $out = & $VenvPython -m alembic -c alembic.ini upgrade head 2>&1
+    $code = $LASTEXITCODE
+    $out | ForEach-Object { Write-Host $_ }
+    $out | Add-Content -Path $LogFile -Encoding UTF8
+    if ($code -ne 0) { Write-Log 'ERROR: alembic upgrade failed'; return 2 }
+
     $envFile = Join-Path $Root '.env'
     if (-not (Test-Path $envFile)) {
         Copy-Item (Join-Path $Root '.env.example') $envFile
@@ -285,34 +386,73 @@ function Install-All {
     } else {
         Write-Log '.env exists (not overwritten)'
     }
+
     if ($Register) {
-        try {
-            $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
-                -Argument "-NoProfile -ExecutionPolicy Bypass -File '$PSCommandPath' -Action StartAll"
-            $trigger = New-ScheduledTaskTrigger -AtLogOn
-            $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-                -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
-            Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
-            Write-Log "registered logon task $TaskName (restart on failure x3)"
-        } catch {
-            Write-Log "WARN: could not register scheduled task: $($_.Exception.Message)"
+        if (-not (Register-Task)) {
+            Write-Log 'install/update complete; logon registration needs elevation/permissions (run --register elevated or schtasks manually)'
+            return 5
         }
     }
     Write-Log 'install/update complete'
     return 0
 }
 
+function Start-Runtime {
+    $ok = $true
+    if (-not (Start-Api)) { $ok = $false }
+    if (-not (Start-Worker)) { $ok = $false }
+    if (-not (Start-Web)) { $ok = $false }
+    if ($ok) { Write-Log 'start complete'; return $true }
+    Write-Log 'start completed with errors'
+    return $false
+}
+
+function Status-All {
+    $ok = $true
+    if (Test-Port -Port 8000) {
+        try {
+            $ready = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/ready' -UseBasicParsing -TimeoutSec 3
+            if ($ready.StatusCode -eq 200) {
+                Write-Host '[OK]   API is listening on 8000 (/ready 200)'
+            } else {
+                Write-Host "[--]   API is listening but /ready is $($ready.StatusCode)"
+                $ok = $false
+            }
+        } catch {
+            Write-Host "[--]   API port 8000 is open but /ready failed: $($_.Exception.Message)"
+            $ok = $false
+        }
+    } else {
+        Write-Host '[--]   API is not running (start with option 3 or --start)'
+        $ok = $false
+    }
+    if (Test-Port -Port 4173) {
+        Write-Host '[OK]   Web preview is listening on 4173'
+    } else {
+        Write-Host '[--]   Web preview is not running (start with option 3 or --start)'
+        $ok = $false
+    }
+    if (Test-WorkerRunning) {
+        Write-Host '[OK]   Paper worker is running'
+    } else {
+        Write-Host '[--]   Paper worker is not running (start with option 3 or --start)'
+        $ok = $false
+    }
+    if ($ok) { Write-Log 'status: all running'; return 0 }
+    Write-Log 'status: not all running'
+    return 3
+}
+
+function Open-Web {
+    if (-not (Start-Runtime)) { return 3 }
+    Start-Process 'http://127.0.0.1:4173'
+    Write-Log 'opened http://127.0.0.1:4173'
+    return 0
+}
+
 switch ($Action) {
     'Check' { exit (Check-All) }
-    'Start' {
-        $ok = $true
-        if (-not (Start-Api)) { $ok = $false }
-        if (-not (Start-Worker)) { $ok = $false }
-        if (-not (Start-Web)) { $ok = $false }
-        if ($ok) { Write-Log 'start complete'; exit 0 }
-        Write-Log 'start completed with errors'
-        exit 3
-    }
+    'Start' { if (Start-Runtime) { exit 0 } else { exit 3 } }
     'Stop' { if (Stop-All) { exit 0 } else { exit 4 } }
     'Install' { exit (Install-All) }
     'Guide' {
@@ -324,5 +464,9 @@ switch ($Action) {
     'StartApi' { if (Start-Api) { exit 0 } else { exit 3 } }
     'StartWorker' { if (Start-Worker) { exit 0 } else { exit 3 } }
     'StartWeb' { if (Start-Web) { exit 0 } else { exit 3 } }
+    'StartAll' { if (Start-Runtime) { exit 0 } else { exit 3 } }
+    'Status' { exit (Status-All) }
+    'Open' { exit (Open-Web) }
+    'Register' { if (Register-Task) { exit 0 } else { exit 5 } }
     default { Write-Host "Unknown action: $Action"; exit 2 }
 }

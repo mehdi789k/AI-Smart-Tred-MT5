@@ -11,46 +11,52 @@
 3) راه‌اندازی API + worker paper + web preview
 4) توقف کامل
 5) راهنما
+6) وضعیت/در حال اجرا بودن
+7) باز کردن وب (اگر لازم بود شروع کند)
 0) خروج
 
 flags غیرتعاملی:
 
 ```bat
 run AI Smart MT5.bat --install
+run AI Smart MT5.bat --install --no-register
+run AI Smart MT5.bat --register
 run AI Smart MT5.bat --check
 run AI Smart MT5.bat --start
+run AI Smart MT5.bat --status
+run AI Smart MT5.bat --open
 run AI Smart MT5.bat --stop
 run AI Smart MT5.bat --guide
 run AI Smart MT5.bat --help
 ```
 
-exit codes: `0` موفق، `2` پیش‌نیاز/مشکل check، `3` شروع ناموفق، `4` توقف ناموفق. لاگ: `logs/bat.log` و `logs/runtime.log`؛ خروجی سرویس‌ها در `logs/api.out/.err`، `logs/worker.out/.err`، `logs/web.out/.err`.
+exit codes: `0` موفق، `2` پیش‌نیاز/مشکل check/install/update، `3` شروع/status/open کامل نیست، `4` توقف ناقص، `5` نصب کامل ولی ثبت logon نیاز به elevation/مجوز دارد. `--install` به‌طور پیش‌فرض logon را ثبت می‌کند؛ در شل غیرمجاز install موفق است ولی exit 5 می‌دهد. `--install --no-register` نصب/آپدیت بدون ثبت است (exit 0) و `--register` فقط ثبت logon را تلاش می‌کند (نیاز elevation). لاگ: `logs/bat.log` و `logs/runtime.log`؛ خروجی سرویس‌ها در `logs/api.out/.err`، `logs/worker.out/.err`، `logs/web.out/.err`.
 
 ## نصب/آپدیت (`--install`)
 
-- بررسی Python 3.13/3.14، Node/npm، PostgreSQL روی `localhost:5432`، ترمینال MT5 (`terminal64`)، venv، `web/dist`.
-- `.venv` را می‌سازد (اگر نبود)، `pip install -e ".[dev,mt5]"`، `npm install`، `npm run build`، `alembic upgrade head`.
+- بررسی Python 3.13/3.14 (اول 3.14، بعد 3.13، بعد `python`)، Node/npm، PostgreSQL روی `localhost:5432`، ترمینال MT5 (`terminal64`)، venv، `web/dist`.
+- `.venv` را می‌سازد (اگر نبود) با Python 3.13/3.14؛ `pip install -e ".[dev,mt5]"`، `npm install`، `npm run build`، `alembic upgrade head`؛ خروجی هر گام در کنسول و `logs/runtime.log`.
 - اگر `.env` نبود، از `.env.example` کپی می‌کند و **overwrite نمی‌کند**؛ مقادیر `DATABASE_URL`/MT5 را در `.env` (git-ignored) پر کنید. رمزها را از vault/مدیریت رمز وارد کنید، نه در bat/گیت.
-- ثبت Task Scheduler برای راه‌اندازی در logon با restart on failure (۳ بار) تلاش می‌شود. اگر شل غیرمجاز باشد، پیام `Access is denied` می‌دهد و install با exit 0 تمام می‌شود؛ برای خودکارسازی، `run AI Smart MT5.bat --install` را از PowerShell/CMD elevated اجرا کنید یا با `schtasks` دستی ثبت کنید. بدون elevation، `--start` دستی کافی است.
-- اجرای دوم idempotent است؛ migration فعلی head است و داده/بکاپ را تغییر نمی‌دهد.
+- ثبت Task Scheduler با action `-Action StartAll` برای راه‌اندازی در logon با restart on failure (۳ بار هر ۱ دقیقه) تلاش می‌شود. بدون elevation `Access is denied` می‌دهد و install با exit 5 تمام می‌شود (install موفق، ثبت ناموفق). `--install --no-register` exit 0 بدون ثبت؛ `--register` فقط ثبت logon را تلاش می‌کند (نیاز elevation)؛ با `schtasks` دستی هم ثبت می‌شود. بدون elevation، `--start`/`--open` دستی کافی است.
+- اجرای دوم idempotent است؛ migration فعلی head است و داده/بکاپ را تغییر نمی‌دهد؛ warningهای npm باعث abort نمی‌شوند (EAP Continue و بررسی exit code).
 
 ## بررسی (`--check`)
 
-- venv/Python، Node/npm، پورت PostgreSQL، ترمینال MT5، `alembic current` باید head باشد، `web/dist`، API `/ready`، web preview 4173، worker.
-- سرویس‌های در حال اجرا یا نبودن‌ها `[OK]/[WARN]` می‌شوند؛ فقط نبود پیش‌نیاز/مigrations/dist/DB/ready `FAIL` و exit 2 می‌دهد.
-- check فقط خواندنی/تجدید‌تلاش است؛ داده/بکاپ/سرویس را حذف/تغییر نمی‌دهد.
+- venv/Python 3.13/3.14، Node/npm، پورت PostgreSQL، ترمینال MT5، `alembic current` باید head باشد، `web/dist`، API `/ready`، web preview 4173، worker، `.env`، ثبت Task Scheduler (OK/WARN) و جدیدترین بکاپ/سن آن (≤26h OK/WARN).
+- سرویس‌های در حال اجرا یا نبودن‌ها `[OK]/[WARN]` می‌شوند؛ فقط نبود پیش‌نیاز/مigrations/dist/DB/ready `FAIL` و exit 2 می‌دهد. `--status` هم exit 0 وقتی همهٔ API/web/worker در حال اجرا هستند و exit 3 وقتی هرکسی نیست.
+- check فقط خواندنی/تجدید‌تلاش است؛ داده/بکاپ/سرویس را حذف/تغییر نمی‌دهد. `--open` اول شروع لازم را انجام می‌دهد و مرورگر را روی `http://127.0.0.1:4173` باز می‌کند.
 
 ## شروع/توقف (`--start` / `--stop`)
 
-- `--start` اول API را روی `127.0.0.1:8000` بالا می‌آورد و `/ready` صبر می‌کند؛ بعد worker paper loop (`python -m workers.runtime --interval 60`) و web preview روی `4173`؛ double-start/پورت تکراری رد می‌شود و تکراری worker پاک می‌شود. worker با قفل DB یک-cycle-هم‌زمان دارد.
+- `--start` اول API را روی `127.0.0.1:8000` بالا می‌آورد و `/ready` صبر می‌کند؛ بعد worker paper loop (`python -m workers.runtime --interval 60`) با ۸ ثانیه بررسی زنده بودن و web preview روی `4173`؛ double-start/پورت تکراری رد می‌شود و تکراری worker پاک می‌شود. worker با قفل DB یک-cycle-هم‌زمان دارد. `--status` exit 0 وقتی همه سه سرویس در حال اجرا هستند و exit 3 وگرنه. `--open` شروع لازم را انجام می‌دهد و مرورگر را روی `http://127.0.0.1:4173` باز می‌کند.
 - `--stop` API/web/worker را می‌بندد و task logon را end/delete می‌کند؛ اگر پورت/worker باقی بماند exit 4 می‌دهد. توقف force-kill است (cycleها commit‌شده‌اند؛ بدون دستکاری داده). داده/بکاپ پاک نمی‌شود.
-- web را با `http://127.0.0.1:4173` باز کنید؛ API `http://127.0.0.1:8000/docs` برای بررسی endpointها.
+- web را با `http://127.0.0.1:4173` باز کنید؛ API `http://127.0.0.1:8000/docs` برای بررسی endpointها. `--open` همین مرورگر را با شروع لازم باز می‌کند.
 
 ## Task Scheduler / خودکارسازی
 
-- نام task: `AI Smart MT5 Stack`؛ action: `powershell ... runtime_control.ps1 -Action StartAll`؛ trigger logon؛ restart ۳ هر ۱ دقیقه.
-- ثبت بدون elevation ممکن نیست؛ در shell elevated یا `schtasks /Create` انجام شود. `--stop` task را end/delete می‌کند.
-- اگر reboot ممکن نیست، حداقل `--start/--stop` و duplicate trigger را تست کرده‌ایم؛ reboot واقعی ثبت نشده است.
+- نام task: `AI Smart MT5 Stack`؛ action: `powershell ... runtime_control.ps1 -Action StartAll` (الان `StartAll` در ValidateSet و switch پشتیبانی می‌شود)؛ trigger logon؛ restart ۳ هر ۱ دقیقه.
+- ثبت بدون elevation ممکن نیست؛ در shell elevated یا `schtasks /Create` انجام شود. `--install`/`--register` بدون elevation exit 5 می‌دهد (install/install-only موفق بود، ثبت ناموفق)؛ `--stop` task را end/delete می‌کند.
+- reboot واقعی/ثبت elevated ثبت نشده است؛ حداقل `--start/--stop/--status/--open` و duplicate worker/پورت تست شده است.
 
 ## رازها/بکاپ/محدودیت‌ها
 
@@ -59,13 +65,14 @@ exit codes: `0` موفق، `2` پیش‌نیاز/مشکل check، `3` شروع �
 - Worker paper-only است؛ بدون adapter سفارش زنده، live order ممکن نیست. MT5 sync اختیاری است؛ اگر پنجرهٔ اخیر MT5 H1 شکاف داشته باشد، worker از دادهٔ DB جلو می‌رود و `sync_failed` در لاگ/خلاصه می‌بیند.
 - integration واقعی MT5/Postgres و restore production تاکنون ثبت نشده؛ E2E مرورگر: build/test 12/12 و route walk 11 route به `/login` gate بدون 500/blank؛ مسیرهای احراز هویت‌شده/full reload/فرم/login-logout با vault login بسته‌اند (credentials). skip/fail با دلیل، نه سبز جعلی.
 - stop force-kill است؛ graceful shutdown کامل worker/API/web ثبت نشده. cycleها commit‌شده‌اند، پس انتشار دادهٔ نیمه‌کاره در cycle معمولی رخ نمی‌دهد.
+- launcher: `--install --no-register` exit 0، `--install` default/register بدون elevation exit 5 (install موفق، ثبت ناموفق)، `--check`/`--status`/`--start`/`--stop`/`--open` تست شدند (final check 0 و status 3 وقتی stopped)؛ graceful shutdown/reboot/elevated registration ثبت نشده.
 
 ## اولین اجرا
 
-1. `run AI Smart MT5.bat --install` (برای task registration elevated؛ وگرنه `--start`).
-2. `run AI Smart MT5.bat --check` → exit 0.
-3. `run AI Smart MT5.bat --start` → API/worker/web ready.
+1. `run AI Smart MT5.bat --install --no-register` (exit 0) یا `--install` elevated (exit 0 با task؛ بدون elevation exit 5).
+2. `run AI Smart MT5.bat --check` → exit 0 (WARNها؛ FAIL 2).
+3. `run AI Smart MT5.bat --open` (start if needed + browser) یا `--start` → API/worker/web ready.
 4. در مرورگر `http://127.0.0.1:4173`، ورود و بررسی overview/strategies/positions/orders.
-5. `run AI Smart MT5.bat --stop` بسته‌سازی را تأیید کنید.
+5. `run AI Smart MT5.bat --status` (0 همه در حال اجرا/3 نه) و `--stop` برای بسته‌سازی.
 
-برای backup/restore و پایش/هشدار به `docs/runbook.md` و فازهای T4.1/T4.2 پلن مراجعه کنید (در این مرحله pending).
+برای backup/restore staging و پایش/هشدار به `docs/runbook.md` و فازهای T4.1/T4.2 پلن مراجعه کنید؛ restore production/offsite/encryption و E2E احراز هویت‌شده همچنان محدود/در انتظار است.

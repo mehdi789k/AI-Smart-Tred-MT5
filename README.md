@@ -37,7 +37,7 @@
 
 ## فایل اجرایی ویندوز
 
-`run AI Smart MT5.bat` منوی نصب/آپدیت، بررسی/عیب‌یابی، شروع API+worker paper+web، توقف کامل و راهنما دارد. flags: `--install`, `--check`, `--start`, `--stop`, `--guide`, `--help`. برای جزئیات/exit codes/logs/Task Scheduler/محدودیت‌ها به `docs/RUN_WINDOWS.md` مراجعه کنید. ثبت Task Scheduler با elevation انجام می‌شود؛ در شل غیرمجاز install exit 0 است ولی ثبت task با `Access is denied` هشدار می‌دهد. پیش‌فرض paper-only است و live order نفرستده می‌شود.
+`run AI Smart MT5.bat` منوی نصب/آپدیت، بررسی/عیب‌یابی، شروع API+worker paper+web، توقف کامل، وضعیت/باز کردن وب و راهنما دارد. flags: `--install`, `--install --no-register`, `--register`, `--check`, `--start`, `--status`, `--open`, `--stop`, `--guide`, `--help`. exit codes: 0 موفق، 2 مشکل پیش‌نیاز/check/install/update، 3 شروع/status/open کامل نیست، 4 توقف ناقص، 5 نصب کامل ولی ثبت logon نیاز به elevation دارد. برای جزئیات/exit codes/logs/Task Scheduler/محدودیت‌ها به `docs/RUN_WINDOWS.md` مراجعه کنید. `--install` به‌طور پیش‌فرض logon را ثبت می‌کند؛ در شل غیرمجاز install موفق است ولی exit 5 می‌دهد؛ برای نصب بدون ثبت از `--install --no-register` یا `--register` elevated استفاده کنید. پیش‌فرض paper-only است و live order نفرستده می‌شود.
 
 ## ساختار
 
