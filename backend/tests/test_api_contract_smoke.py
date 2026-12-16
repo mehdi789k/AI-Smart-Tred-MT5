@@ -122,3 +122,15 @@ def test_frontend_api_contract_smoke(client: TestClient) -> None:
     backtests = client.get("/api/backtests")
     assert backtests.status_code == 200
     assert backtests.json() == []
+
+    orders = client.get("/api/orders?limit=50")
+    assert orders.status_code == 200
+    assert orders.json() == []
+
+    positions = client.get("/api/positions?limit=50")
+    assert positions.status_code == 200
+    assert positions.json() == []
+
+    equity = client.get("/api/equity")
+    assert equity.status_code == 200
+    assert isinstance(equity.json(), dict)
