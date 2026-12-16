@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     custom_strategy_execution_enabled: bool = False
 
     log_level: str = "INFO"
+    backup_dir: Path = PROJECT_ROOT / "backups"
 
     mt5_terminal_path: str = r"C:\Program Files\MetaTrader 5\terminal64.exe"
     mt5_login: str | None = None

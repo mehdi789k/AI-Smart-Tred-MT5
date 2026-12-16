@@ -12,6 +12,7 @@ import Login from "./pages/Login";
 import Overview from "./pages/Overview";
 import Models from "./pages/Models";
 import Optimization from "./pages/Optimization";
+import Backups from "./pages/Backups";
 import Logs from "./pages/Logs";
 import Risk from "./pages/Risk";
 import Settings from "./pages/Settings";
@@ -40,6 +41,7 @@ export function AppRoutes() {
         <Route path="/models" element={<Models />} />
         <Route path="/risk" element={<Risk />} />
         <Route path="/logs" element={<Logs />} />
+        <Route path="/backups" element={<Backups />} />
         <Route path="/settings" element={<Settings />} />
       </Route>
       <Route path="*" element={<Navigate to="/overview" replace />} />

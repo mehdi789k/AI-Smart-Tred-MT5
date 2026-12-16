@@ -8,6 +8,7 @@ const links = [
   { to: "/models", label: "مدلها" },
   { to: "/risk", label: "ریسک" },
   { to: "/logs", label: "لاگها" },
+  { to: "/backups", label: "بکاپ" },
   { to: "/settings", label: "تنظیمات" },
 ];
 

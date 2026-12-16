@@ -80,6 +80,42 @@ const apiFetch = vi.hoisted(() =>
         contract_size: 100,
       };
     }
+    if (path === "/api/backups") {
+      return [
+        {
+          id: "b1",
+          created_at: "2026-12-16T10:00:00+00:00",
+          source: "/tmp/source.sqlite",
+          file: "b1.sqlite",
+          sha256: "abcdef",
+          size_bytes: 123,
+        },
+      ];
+    }
+    if (path === "/api/backup") {
+      return {
+        id: "b2",
+        created_at: "2026-12-16T10:05:00+00:00",
+        source: "/tmp/source.sqlite",
+        file: "b2.sqlite",
+        sha256: "abcdef2",
+        size_bytes: 124,
+      };
+    }
+    if (path === "/api/restore") {
+      return {
+        backup: {
+          id: "b1",
+          created_at: "2026-12-16T10:00:00+00:00",
+          source: "/tmp/source.sqlite",
+          file: "restored-b1.sqlite",
+          sha256: "abcdef",
+          size_bytes: 123,
+        },
+        staging_path: "/tmp/backups/staging/restored-b1.sqlite",
+        warning: "staging_only",
+      };
+    }
     if (path === "/api/backtests") return [];
     if (path.startsWith("/api/risk/state")) {
       return {
@@ -216,6 +252,18 @@ describe("dashboard smoke", () => {
 
     renderApp("/logs");
     expect(await screen.findByRole("heading", { name: "لاگ‌ها" })).toBeInTheDocument();
+  });
+
+  it("shows backups and restores to staging", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("confirm", () => true);
+    setToken("existing-token");
+    renderApp("/backups");
+    expect(await screen.findByText("b1.sqlite")).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText("انتخاب"));
+    await user.click(screen.getByRole("button", { name: "بازیابی در staging" }));
+    expect(await screen.findByText(/restored-b1/)).toBeInTheDocument();
   });
 
   it("filters positions and orders by symbol", async () => {
