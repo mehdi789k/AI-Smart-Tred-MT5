@@ -770,3 +770,13 @@ docs/{adr,runbook.md,architecture.md}
 - **Commit:** `fix: require auth for ML model/training endpoints`
 
 **وضعیت اجرا:** completed. All ML model registration/promotion and training-run endpoints now require `current_user`; the fixture overrides `get_db` and `ml_router.get_db`, logs in, and a new 401 test covers list models/runs (8 total). Full backend suite: 185 passed, 1 deselected; web build and 9 smoke tests pass. Scope: ML auth only; no live trading, and real MT5/Postgres integration remains unverified.
+
+
+#### P9-T9 — احراز هویت برای risk
+- **زمان:** ۱۰ دقیقه
+- **کار:** current_user روی GET /risk/state و POST /risk/reset؛ تست 401 و تست‌های قبلی با توکن.
+- **تست:** `test_risk_reset.py` — یک تست 401، چهار تست قبلی (4 passed)؛ `test_e2e_paper.py` با توکن.
+- **اعتبارسنجی:** `pytest backend/tests/test_risk_reset.py -q` → `4 passed`؛ build/smoke.
+- **Commit:** `fix: require auth for risk endpoints`
+
+**وضعیت اجرا:** completed. `GET /api/risk/state` and `POST /api/risk/reset` now require `current_user`; the test fixture overrides `get_db`/`get_risk_db`, logs in, and adds a 401 test (4 total). The E2E paper test was updated with auth and passes. Full backend suite: 186 passed, 1 deselected; web build and 9 smoke tests pass. Scope: risk auth only; no live trading, and real MT5/Postgres integration remains unverified.

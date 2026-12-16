@@ -6,7 +6,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.api.routes.auth import current_user
 from app.core.db import get_db
+from app.models import User
 from app.schemas.risk import (
     ResetRequest,
     ResetResultOut,
@@ -57,7 +59,11 @@ def _to_event_out(event) -> RiskEventOut | None:
 
 
 @router.get("/state", response_model=RiskStateOut)
-def get_state(strategy_id: int, db: DbSession) -> RiskStateOut:
+def get_state(
+    user: Annotated[User, Depends(current_user)],
+    strategy_id: int,
+    db: DbSession,
+) -> RiskStateOut:
     state = reset_service.get_state(db, strategy_id)
     if state is None:
         raise HTTPException(status_code=404, detail="no risk state for strategy")
@@ -65,7 +71,11 @@ def get_state(strategy_id: int, db: DbSession) -> RiskStateOut:
 
 
 @router.post("/reset", response_model=ResetResultOut)
-def reset(req: ResetRequest, db: DbSession) -> ResetResultOut:
+def reset(
+    user: Annotated[User, Depends(current_user)],
+    req: ResetRequest,
+    db: DbSession,
+) -> ResetResultOut:
     try:
         if req.mode == "daily":
             outcome = reset_service.reset_daily(

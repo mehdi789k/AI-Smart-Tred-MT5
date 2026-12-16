@@ -4,8 +4,10 @@ from datetime import UTC, datetime
 
 import pytest
 from app.api.routes import risk as risk_router
+from app.core.db import get_db
 from app.main import app
 from app.models import Base, RiskEvent, RiskState, Strategy
+from app.services.auth import create_user
 from app.services.risk import reset as reset_service
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
@@ -29,15 +31,38 @@ def _override_get_db():
         db.close()
 
 
-app.dependency_overrides[risk_router.get_risk_db] = _override_get_db
-
-
 @pytest.fixture()
 def client():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
-    with TestClient(app) as test_client:
-        yield test_client
+    db = TestingSessionLocal()
+    try:
+        create_user(db, username="desk", password="correct horse")
+    finally:
+        db.close()
+
+    previous_auth = app.dependency_overrides.get(get_db)
+    previous_risk = app.dependency_overrides.get(risk_router.get_risk_db)
+    app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[risk_router.get_risk_db] = _override_get_db
+    try:
+        with TestClient(app) as test_client:
+            login = test_client.post(
+                "/api/auth/login",
+                json={"username": "desk", "password": "correct horse"},
+            )
+            assert login.status_code == 200
+            test_client.headers["Authorization"] = f"Bearer {login.json()['token']}"
+            yield test_client
+    finally:
+        if previous_auth is None:
+            app.dependency_overrides.pop(get_db, None)
+        else:
+            app.dependency_overrides[get_db] = previous_auth
+        if previous_risk is None:
+            app.dependency_overrides.pop(risk_router.get_risk_db, None)
+        else:
+            app.dependency_overrides[risk_router.get_risk_db] = previous_risk
 
 
 def _strategy(name: str = "S1") -> int:
@@ -192,3 +217,11 @@ def test_two_consecutive_manual_resets_warn_and_audit(
         assert second_event.before_json["daily_peak_equity"] == pytest.approx(1000.0)
     finally:
         db.close()
+
+def test_risk_requires_auth(client: TestClient) -> None:
+    client.headers.pop("Authorization")
+    assert client.get("/api/risk/state", params={"strategy_id": 1}).status_code == 401
+    assert client.post(
+        "/api/risk/reset",
+        json={"strategy_id": 1, "mode": "daily", "day_key": "2026-12-14", "equity": 1000.0},
+    ).status_code == 401
