@@ -83,6 +83,10 @@ def add_symbol(db: Session, api: MT5Client, symbol: str) -> Symbol:
             is_enabled=True,
             fixed_volume=None,
             risk_percent=None,
+            contract_size=info.contract_size,
+            volume_min=info.volume_min,
+            volume_max=info.volume_max or 100.0,
+            volume_step=info.volume_step,
         )
     else:
         existing.is_whitelist = True
@@ -93,7 +97,16 @@ def add_symbol(db: Session, api: MT5Client, symbol: str) -> Symbol:
                 is_enabled=True,
                 fixed_volume=None,
                 risk_percent=None,
+                contract_size=info.contract_size,
+                volume_min=info.volume_min,
+                volume_max=info.volume_max or 100.0,
+                volume_step=info.volume_step,
             )
+        else:
+            existing.settings.contract_size = info.contract_size
+            existing.settings.volume_min = info.volume_min
+            existing.settings.volume_max = info.volume_max or existing.settings.volume_max
+            existing.settings.volume_step = info.volume_step
 
     db.commit()
     db.refresh(existing)

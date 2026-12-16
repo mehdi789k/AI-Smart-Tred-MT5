@@ -61,13 +61,17 @@ class MT5Real:
             return True
         try:
             if self._settings.mt5_login and self._settings.mt5_password:
-                ok = bool(
-                    mt5.initialize(
-                        self._settings.mt5_login,
-                        self._settings.mt5_password,
-                        self._settings.mt5_server or "",
+                # Prefer an already logged-in terminal (no credentials). Only fall
+                # back to explicit login when the no-arg connection is unavailable.
+                ok = bool(mt5.initialize())
+                if not ok:
+                    ok = bool(
+                        mt5.initialize(
+                            self._settings.mt5_login,
+                            self._settings.mt5_password,
+                            self._settings.mt5_server or "",
+                        )
                     )
-                )
             else:
                 ok = bool(mt5.initialize())
         except Exception as exc:
@@ -76,6 +80,15 @@ class MT5Real:
             return False
 
         self._initialized = ok
+        if not ok:
+            # Some MT5 builds return -2 when a terminal is already attached. If the
+            # terminal/account are readable, treat the connection as healthy.
+            try:
+                if mt5.terminal_info() is not None and mt5.account_info() is not None:
+                    ok = True
+                    self._error = ""
+            except Exception:
+                ok = False
         if not ok:
             self._error = self.last_error()
             logger.error("MT5 initialize failed: %s", self._error)
@@ -138,17 +151,24 @@ class MT5Real:
     def symbol_info(self, symbol: str) -> SymbolInfo | None:
         if not self._initialized:
             return None
+        if not self.symbol_select(symbol):
+            return None
         info = mt5.symbol_info(symbol)
         if info is None:
             return None
+        trade_mode = _int(getattr(info, "trade_mode", 0))
+        tradable = trade_mode in {1, 2, 4}
         return SymbolInfo(
             name=str(getattr(info, "name", symbol)),
             description=str(getattr(info, "description", "")),
-            trade_mode=_int(getattr(info, "trade_mode", 0)),
-            trade_enabled=bool(getattr(info, "trade_enabled", False)),
-            order_enabled=bool(getattr(info, "order_enabled", False)),
-            session_trade=bool(getattr(info, "session_trade", False)),
-            contract_size=_float(getattr(info, "contract_size", 1.0), 1.0),
+            trade_mode=trade_mode,
+            trade_enabled=tradable,
+            order_enabled=tradable,
+            session_trade=bool(getattr(info, "session_trade", True)),
+            contract_size=_float(
+                getattr(info, "trade_contract_size", getattr(info, "contract_size", 1.0)),
+                1.0,
+            ),
             volume_min=_float(getattr(info, "volume_min", 0.0)),
             volume_max=_float(getattr(info, "volume_max", 0.0)),
             volume_step=_float(getattr(info, "volume_step", 0.0)),

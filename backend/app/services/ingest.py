@@ -161,14 +161,12 @@ def _get_state(db: Session, symbol_id: int, timeframe: str) -> DataSyncState:
     return state
 
 
-def _upsert_bars_for_timeframe(
+def _upsert_batch(
     db: Session,
     symbol_id: int,
     timeframe: str,
     rates: Sequence[Rate],
 ) -> None:
-    if not rates:
-        return
     values = [
         {
             "symbol_id": symbol_id,
@@ -229,6 +227,26 @@ def _upsert_bars_for_timeframe(
                 )
                 for rate in rates
             ]
+        )
+
+
+def _upsert_bars_for_timeframe(
+    db: Session,
+    symbol_id: int,
+    timeframe: str,
+    rates: Sequence[Rate],
+) -> None:
+    if not rates:
+        return
+    # PostgreSQL caps a statement at 65535 parameters; a row has 8 columns, so
+    # keep batches well below that (and avoid huge transactions for long ranges).
+    batch_size = 1000
+    for offset in range(0, len(rates), batch_size):
+        _upsert_batch(
+            db,
+            symbol_id,
+            timeframe,
+            rates[offset : offset + batch_size],
         )
 
 

@@ -24,8 +24,10 @@ class Settings(BaseSettings):
     sql_echo: bool = False
 
     paper_only: bool = True
+    live_demo: bool = False
     live_approval_enabled: bool = False
     custom_strategy_execution_enabled: bool = False
+    allow_fake_mt5: bool = False
 
     log_level: str = "INFO"
     backup_dir: Path = PROJECT_ROOT / "backups"

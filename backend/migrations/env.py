@@ -25,7 +25,9 @@ def database_url() -> str:
     url = config.get_main_option("sqlalchemy.url")
     if not url or url.startswith("driver://"):
         url = get_settings().database_url
-    config.set_main_option("sqlalchemy.url", url)
+    # ConfigParser treats '%' as interpolation; keep the real URL for SQLAlchemy
+    # while storing an escaped form in the Alembic config.
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     return url
 
 

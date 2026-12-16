@@ -75,6 +75,19 @@ def test_whitelist_add_duplicate_case_insensitive_and_remove(client: TestClient)
     assert client.get("/api/symbols").json() == []
 
 
+def test_whitelist_add_persists_broker_contract_size(client: TestClient) -> None:
+    response = client.post("/api/symbols", json={"symbol": "EURUSD"})
+    assert response.status_code == 201
+
+    settings = client.get("/api/symbols/EURUSD/settings")
+    assert settings.status_code == 200
+    body = settings.json()
+    assert body["contract_size"] == 100000.0
+    assert body["volume_min"] == 0.01
+    assert body["volume_max"] == 100.0
+    assert body["volume_step"] == 0.01
+
+
 def test_whitelist_rejects_unknown_symbol(client: TestClient) -> None:
     response = client.post("/api/symbols", json={"symbol": "EURUSDX"})
     assert response.status_code == 422
