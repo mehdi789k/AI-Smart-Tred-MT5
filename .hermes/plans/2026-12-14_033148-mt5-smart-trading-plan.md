@@ -780,3 +780,13 @@ docs/{adr,runbook.md,architecture.md}
 - **Commit:** `fix: require auth for risk endpoints`
 
 **وضعیت اجرا:** completed. `GET /api/risk/state` and `POST /api/risk/reset` now require `current_user`; the test fixture overrides `get_db`/`get_risk_db`, logs in, and adds a 401 test (4 total). The E2E paper test was updated with auth and passes. Full backend suite: 186 passed, 1 deselected; web build and 9 smoke tests pass. Scope: risk auth only; no live trading, and real MT5/Postgres integration remains unverified.
+
+
+#### P9-T10 — احراز هویت برای نمادها/تنظیمات
+- **زمان:** ۱۰ دقیقه
+- **کار:** current_user روی list/add/delete/get/patch/put symbol settings؛ تست 401 و تست‌های whitelist/settings با توکن.
+- **تست:** `test_symbol_settings.py` — یک تست 401 و شش تست قبلی (7 passed)؛ `test_whitelist.py` با توکن.
+- **اعتبارسنجی:** `pytest backend/tests/test_symbol_settings.py -q` → `7 passed`؛ build/smoke.
+- **Commit:** `fix: require auth for symbol and settings endpoints`
+
+**وضعیت اجرا:** completed. All `/api/symbols` CRUD and settings routes now require `current_user`; test fixtures override `get_db`/router keys, log in, and `test_symbol_settings.py` adds a 401 test (7 total). The whitelist suite was updated and passes. Full backend suite: 187 passed, 1 deselected; web build and 9 smoke tests pass. Scope: symbols/settings auth only; no live trading, and real MT5/Postgres integration remains unverified.

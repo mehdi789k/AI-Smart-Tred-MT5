@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.adapters.mt5_client import MT5Client
 from app.api.deps import get_mt5_client
+from app.api.routes.auth import current_user
 from app.core.db import get_db
+from app.models import User
 from app.schemas.symbol import SymbolCreate, SymbolResponse
 from app.schemas.symbol_settings import (
     SymbolSettingsIn,
@@ -24,6 +26,7 @@ Mt5Client = Annotated[MT5Client, Depends(get_mt5_client)]
 
 @router.get("", response_model=list[SymbolResponse])
 def list_symbols(
+    user: Annotated[User, Depends(current_user)],
     db: DbSession,
     whitelist_only: bool = False,
 ) -> list[SymbolResponse]:
@@ -32,6 +35,7 @@ def list_symbols(
 
 @router.post("", response_model=SymbolResponse, status_code=201)
 def add_symbol(
+    user: Annotated[User, Depends(current_user)],
     payload: SymbolCreate,
     db: DbSession,
     api: Mt5Client,
@@ -45,7 +49,11 @@ def add_symbol(
 
 
 @router.delete("/{symbol}", status_code=204)
-def delete_symbol(symbol: str, db: DbSession) -> None:
+def delete_symbol(
+    user: Annotated[User, Depends(current_user)],
+    symbol: str,
+    db: DbSession,
+) -> None:
     try:
         whitelist.remove_symbol(db, symbol)
     except whitelist.SymbolNotFoundError as exc:
@@ -54,7 +62,11 @@ def delete_symbol(symbol: str, db: DbSession) -> None:
 
 
 @router.get("/{symbol}/settings", response_model=SymbolSettingsOut)
-def get_symbol_settings(symbol: str, db: DbSession) -> SymbolSettingsOut:
+def get_symbol_settings(
+    user: Annotated[User, Depends(current_user)],
+    symbol: str,
+    db: DbSession,
+) -> SymbolSettingsOut:
     try:
         values = symbol_settings.get_settings(db, symbol)
     except symbol_settings.SymbolNotFoundError as exc:
@@ -66,7 +78,10 @@ def get_symbol_settings(symbol: str, db: DbSession) -> SymbolSettingsOut:
 
 @router.patch("/{symbol}/settings", response_model=SymbolSettingsOut)
 def update_symbol_settings(
-    symbol: str, payload: SymbolSettingsPatch, db: DbSession
+    user: Annotated[User, Depends(current_user)],
+    symbol: str,
+    payload: SymbolSettingsPatch,
+    db: DbSession,
 ) -> SymbolSettingsOut:
     changes = payload.model_dump(exclude_unset=True)
     try:
@@ -80,7 +95,10 @@ def update_symbol_settings(
 
 @router.put("/{symbol}/settings", response_model=SymbolSettingsOut)
 def replace_symbol_settings(
-    symbol: str, payload: SymbolSettingsIn, db: DbSession
+    user: Annotated[User, Depends(current_user)],
+    symbol: str,
+    payload: SymbolSettingsIn,
+    db: DbSession,
 ) -> SymbolSettingsOut:
     try:
         values = symbol_settings.replace_settings(db, symbol, payload.model_dump())
