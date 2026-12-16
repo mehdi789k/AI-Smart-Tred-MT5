@@ -5,7 +5,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from app.api.routes.auth import current_user
 from app.core.db import get_db
+from app.models import User
 from app.schemas.scoring import (
     ScoreSnapshotCreate,
     ScoreSnapshotOut,
@@ -73,7 +75,11 @@ def _weights_from_change(
 
 
 @router.post("", response_model=ScoreSnapshotOut, status_code=201)
-def create_snapshot(payload: ScoreSnapshotCreate, db: DbSession) -> ScoreSnapshotOut:
+def create_snapshot(
+    user: Annotated[User, Depends(current_user)],
+    payload: ScoreSnapshotCreate,
+    db: DbSession,
+) -> ScoreSnapshotOut:
     from app.services.scoring import MLMetrics, StrategyMetrics
 
     weights = (
@@ -137,6 +143,7 @@ def create_snapshot(payload: ScoreSnapshotCreate, db: DbSession) -> ScoreSnapsho
 
 @router.get("", response_model=list[ScoreSnapshotOut])
 def list_snapshots(
+    user: Annotated[User, Depends(current_user)],
     db: DbSession,
     symbol: str | None = None,
     timeframe: str | None = None,
@@ -168,7 +175,10 @@ def list_snapshots(
 
 
 @router.get("/weights", response_model=WeightSettingsOut)
-def get_weights(db: DbSession) -> WeightSettingsOut:
+def get_weights(
+    user: Annotated[User, Depends(current_user)],
+    db: DbSession,
+) -> WeightSettingsOut:
     last = persistence.latest_weight_change(db)
     if last is None:
         return _weights_out(ScoringWeights(), None)
@@ -176,7 +186,11 @@ def get_weights(db: DbSession) -> WeightSettingsOut:
 
 
 @router.post("/weights", response_model=WeightSettingsOut, status_code=201)
-def update_weights(payload: WeightChangeCreate, db: DbSession) -> WeightSettingsOut:
+def update_weights(
+    user: Annotated[User, Depends(current_user)],
+    payload: WeightChangeCreate,
+    db: DbSession,
+) -> WeightSettingsOut:
     try:
         weights = persistence.weights_from_payload(payload.weights)
     except ValueError as exc:

@@ -750,3 +750,13 @@ docs/{adr,runbook.md,architecture.md}
 - **Commit:** `fix: require auth for backup/restore endpoints`
 
 **وضعیت اجرا:** completed. All staging backup/restore routes now require a bearer token; `test_backup_api.py` logs in, adds a 401 test for list/create/restore, and the three existing tests pass with auth (4 total). Full backend suite: 183 passed, 1 deselected; web build and 9 smoke tests pass. Scope: staging backup/restore auth only; no production restore and no real MT5/Postgres integration.
+
+
+#### P9-T7 — احراز هویت برای scoring
+- **زمان:** ۱۰ دقیقه
+- **کار:** current_user روی create/list/get-weights/update-weights؛ تست 401 و تست‌های قبلی با توکن.
+- **تست:** `test_scoring_api.py` — یک تست 401، دو تست قبلی (2 passed).
+- **اعتبارسنجی:** `pytest backend/tests/test_scoring_api.py -q` → `2 passed`؛ build/smoke.
+- **Commit:** `fix: require auth for scoring endpoints`
+
+**وضعیت اجرا:** completed. All `/api/scores` create/list/weights routes now require `current_user`; the fixture overrides both `get_db` and `get_scoring_db` with an isolated SQLite engine, logs in, and adds a 401 test (2 total). Full backend suite: 184 passed, 1 deselected; web build and 9 smoke tests pass. Scope: scoring auth only; no live trading, and real MT5/Postgres integration remains unverified.
