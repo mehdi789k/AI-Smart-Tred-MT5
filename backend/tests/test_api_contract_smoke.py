@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from app.api.routes import backtests as backtests_router
+from app.api.routes import backup as backup_router
 from app.api.routes import scoring as scoring_router
 from app.api.routes import strategies as strategies_router
+from app.core.config import Settings
 from app.core.db import get_db
 from app.main import app
 from app.models import Base
@@ -30,7 +34,10 @@ def _override_get_db():
 
 
 @pytest.fixture()
-def client():
+def client(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     db = TestingSessionLocal()
@@ -49,6 +56,17 @@ def client():
     app.dependency_overrides[strategies_router.get_db] = _override_get_db
     app.dependency_overrides[backtests_router.get_backtest_db] = _override_get_db
     app.dependency_overrides[backtests_router.get_export_db] = _override_get_db
+    monkeypatch.setattr(
+        backup_router,
+        "get_settings",
+        lambda: Settings(
+            database_url="sqlite://",
+            backup_dir=tmp_path / "backups",
+            environment="dev",
+            backup_retention_days=14,
+            backup_staging_database="ai_smart_trading_restore_test",
+        ),
+    )
     try:
         with TestClient(app) as test_client:
             login = test_client.post(

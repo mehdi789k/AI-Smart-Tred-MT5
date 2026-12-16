@@ -11,6 +11,7 @@ from app.models import (
     Strategy,
     Symbol,
     SymbolSettings,
+    WorkerRun,
 )
 from app.services.worker_lock import acquire_lock, release_lock
 from sqlalchemy import create_engine, func, select
@@ -151,6 +152,28 @@ def test_runtime_paper_duplicate_lock_skips_cycle() -> None:
     finally:
         release_lock(holder, lock_key="runtime-test", owner="other")
         holder.close()
+
+
+def test_runtime_once_records_worker_run() -> None:
+    _, SessionLocal, now = _setup(rising=True)
+    report = runtime.run_once(
+        equity=10_000.0,
+        now=now,
+        session_factory=SessionLocal,
+    )
+    assert report.filled == 1
+    with SessionLocal() as db:
+        run = db.scalar(
+            select(WorkerRun).order_by(WorkerRun.started_at.desc()).limit(1)
+        )
+        assert run is not None
+        assert run.status == report.status
+        assert run.finished_at is not None
+        assert run.strategies == 1
+        assert run.filled == 1
+        assert run.errors == 0
+        assert run.exit_code == 0
+        assert run.interval_seconds == 60
 
 
 def test_runtime_paper_failure_leaves_no_partial_order(

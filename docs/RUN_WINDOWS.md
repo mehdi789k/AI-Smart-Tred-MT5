@@ -55,9 +55,9 @@ exit codes: `0` موفق، `2` پیش‌نیاز/مشکل check، `3` شروع �
 ## رازها/بکاپ/محدودیت‌ها
 
 - `.env` در `.gitignore` است؛ رمز/کلید در bat/log/فرانت نباشد. اگر رزویی در تاریخچه/لاگ رد شد، rotate کنید.
-- بکاپ/restore production این نسخه پیاده نشده (T4.1 pending)؛ هیچ restore production انجام نشده. بکاپ PostgreSQL/`pg_dump` و restore staging بعدی است.
+- بکاپ/restore PostgreSQL staging پیاده شده (T4.1): `pg_dump` custom + manifest/SHA/retention + restore staging/validation؛ production 403، non-Postgres 422؛ `scripts/manual_backup_restore_check.py` برای درس واقعی؛ restore production/offsite/encryption خارج از scope؛ هیچ restore production انجام نشده. آخرین بکاپ قبل از پاکسازی یک ردیف تست `/ready` 503 در `api_errors` را داشت؛ بعداً در DB واقعی 0 شد؛ اگر بکاپ تمیز لازم است، جدید بساز.
 - Worker paper-only است؛ بدون adapter سفارش زنده، live order ممکن نیست. MT5 sync اختیاری است؛ اگر پنجرهٔ اخیر MT5 H1 شکاف داشته باشد، worker از دادهٔ DB جلو می‌رود و `sync_failed` در لاگ/خلاصه می‌بیند.
-- integration واقعی MT5/Postgres و restore production و E2E مرورگر کامل تاکنون ثبت نشده؛ skip/fail با دلیل، نه سبز جعلی.
+- integration واقعی MT5/Postgres و restore production تاکنون ثبت نشده؛ E2E مرورگر: build/test 12/12 و route walk 11 route به `/login` gate بدون 500/blank؛ مسیرهای احراز هویت‌شده/full reload/فرم/login-logout با vault login بسته‌اند (credentials). skip/fail با دلیل، نه سبز جعلی.
 - stop force-kill است؛ graceful shutdown کامل worker/API/web ثبت نشده. cycleها commit‌شده‌اند، پس انتشار دادهٔ نیمه‌کاره در cycle معمولی رخ نمی‌دهد.
 
 ## اولین اجرا

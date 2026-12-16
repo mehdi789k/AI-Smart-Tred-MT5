@@ -1,3 +1,4 @@
+from app.models.api_error import ApiError
 from app.models.auth import AuthToken, User
 from app.models.backtest import BacktestEquityPoint, BacktestRun, BacktestTrade
 from app.models.bar import Bar, DataSyncState
@@ -13,6 +14,7 @@ from app.models.scoring import ScoreSnapshot, ScoreWeightChange
 from app.models.strategy import Strategy, StrategyVersion
 from app.models.symbol import Symbol, SymbolSettings
 from app.models.worker import WorkerLock
+from app.models.worker_run import WorkerRun
 
 __all__ = [
     "Base",
@@ -43,6 +45,8 @@ __all__ = [
     "LiveApprovalEvent",
     "LiveOrderAttempt",
     "KillSwitchState",
-        "OrderReconciliation",
-        "WorkerLock",
-    ]
+    "OrderReconciliation",
+    "WorkerLock",
+    "WorkerRun",
+    "ApiError",
+]

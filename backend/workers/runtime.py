@@ -21,7 +21,9 @@ from typing import Any, Protocol
 from uuid import uuid4
 
 from app.adapters.mt5_client import Rate
+from app.core.config import get_settings
 from app.core.db import SessionLocal
+from app.core.logging import configure_logging
 from app.execution.orders import Signal
 from app.execution.paper import check_paper_exits, execute_paper
 from app.models import (
@@ -31,6 +33,7 @@ from app.models import (
     PaperTrade,
     Strategy,
     Symbol,
+    WorkerRun,
 )
 from app.services.backtest.engine import BacktestBar
 from app.services.ingest import ingest_bars
@@ -502,10 +505,24 @@ def run_once(
     offset_seconds: int = 12_600,
     max_open_positions: int = 2,
     now: datetime | None = None,
+    interval_seconds: int = 60,
     session_factory=SessionLocal,
 ) -> CycleReport:
     owner = f"{socket.gethostname()}:{os.getpid()}:{uuid4().hex[:8]}"
+    started_at = _aware(now) if now is not None else _utcnow()
     db = session_factory()
+    run_db = session_factory()
+    run = WorkerRun(
+        lock_key=lock_key,
+        owner=owner,
+        started_at=started_at,
+        status="running",
+        interval_seconds=interval_seconds,
+        equity=equity,
+    )
+    run_db.add(run)
+    run_db.commit()
+    acquired = False
     try:
         if not acquire_lock(
             db,
@@ -513,9 +530,15 @@ def run_once(
             owner=owner,
             ttl_seconds=DEFAULT_LOCK_TTL_SECONDS,
         ):
-            return CycleReport(status="skipped_lock")
+            report = CycleReport(status="skipped_lock")
+            run.status = "skipped_lock"
+            run.finished_at = _utcnow()
+            run.exit_code = 0
+            run_db.commit()
+            return report
+        acquired = True
         try:
-            return run_cycle(
+            report = run_cycle(
                 db,
                 equity=equity,
                 now=now,
@@ -524,10 +547,49 @@ def run_once(
                 offset_seconds=offset_seconds,
                 max_open_positions=max_open_positions,
             )
-        finally:
-            release_lock(db, lock_key=lock_key, owner=owner)
+        except Exception:
+            logger.exception("worker cycle failed")
+            report = CycleReport(
+                status="error",
+                errors=1,
+                details=[
+                    {
+                        "phase": "cycle",
+                        "error": traceback.format_exc()[-2000:],
+                    }
+                ],
+            )
+        run.status = report.status
+        run.exit_code = 0 if report.errors == 0 else 2
+        run.strategies = report.strategies
+        run.signals = report.signals
+        run.filled = report.filled
+        run.rejected = report.rejected
+        run.skipped = report.skipped
+        run.errors = report.errors
+        run.finished_at = _utcnow()
+        run.details = {"report": report.details[:20]}
+        run_db.commit()
+        logger.info(
+            "worker_cycle",
+            extra={
+                "worker_run_id": run.id,
+                "lock_key": lock_key,
+                "status": report.status,
+                "strategies": report.strategies,
+                "signals": report.signals,
+                "filled": report.filled,
+                "rejected": report.rejected,
+                "skipped": report.skipped,
+                "errors": report.errors,
+            },
+        )
+        return report
     finally:
+        if acquired:
+            release_lock(db, lock_key=lock_key, owner=owner)
         db.close()
+        run_db.close()
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -549,9 +611,18 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+    settings = get_settings()
     logging.basicConfig(
         level=getattr(logging, args.log_level),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    configure_logging(
+        args.log_level,
+        settings.log_dir,
+        json_logs=True,
+        max_bytes=settings.log_max_bytes,
+        backup_count=settings.log_backup_count,
+        log_name="worker",
     )
     api = None
     if args.sync:
@@ -571,6 +642,7 @@ def main(argv: list[str] | None = None) -> int:
             sync=args.sync,
             offset_seconds=args.offset_seconds,
             max_open_positions=args.max_open_positions,
+            interval_seconds=args.interval,
         )
         print(json.dumps(asdict(report), ensure_ascii=False, default=str))
         return 0 if report.errors == 0 else 2
@@ -585,6 +657,7 @@ def main(argv: list[str] | None = None) -> int:
                 sync=args.sync,
                 offset_seconds=args.offset_seconds,
                 max_open_positions=args.max_open_positions,
+                interval_seconds=args.interval,
             )
             logger.info("cycle: %s", json.dumps(asdict(report), ensure_ascii=False, default=str))
             time.sleep(args.interval)

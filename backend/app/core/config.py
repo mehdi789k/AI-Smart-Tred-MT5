@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     debug: bool = False
 
     database_url: str = (
-        "postgresql+psycopg://postgres:CHANGE_ME@localhost:5432/ai_smart_trading"
+        "postgresql+psycopg://postgres:***@localhost:5432/ai_smart_trading"
     )
     timezone: str = "Asia/Tehran"
     sql_echo: bool = False
@@ -30,7 +30,13 @@ class Settings(BaseSettings):
     allow_fake_mt5: bool = False
 
     log_level: str = "INFO"
+    log_dir: Path = PROJECT_ROOT / "logs"
+    log_json: bool = True
+    log_max_bytes: int = 10_000_000
+    log_backup_count: int = 5
     backup_dir: Path = PROJECT_ROOT / "backups"
+    backup_retention_days: int = 14
+    backup_staging_database: str = "ai_smart_trading_restore"
 
     mt5_terminal_path: str = r"C:\Program Files\MetaTrader 5\terminal64.exe"
     mt5_login: str | None = None
