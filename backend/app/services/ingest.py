@@ -92,10 +92,20 @@ def _covers(
     if not rates:
         return False
     tolerance = timedelta(seconds=1)
-    return (
-        rates[0].time <= start + tolerance
-        and rates[-1].time + coverage_seconds >= end - tolerance
-    )
+    if rates[-1].time + coverage_seconds < end - tolerance:
+        return False
+    if rates[0].time > start + coverage_seconds + tolerance:
+        # A real hole before the window start (e.g. the broker is missing
+        # several hours) must not be treated as coverage: the watermark would
+        # jump forward and lose history. Only one bar of start-edge lag is
+        # acceptable (a broker day grid can start one bar after the window).
+        return False
+    # The series must be contiguous (one-bar tolerance) all the way to the
+    # newest available bar, which must cover the window end.
+    for prev, curr in zip(rates, rates[1:], strict=False):
+        if curr.time - prev.time > coverage_seconds + tolerance:
+            return False
+    return True
 
 
 def fetch_rates(
@@ -126,7 +136,7 @@ def fetch_rates(
             last_error = str(exc)
         else:
             rates = [_rate_to_utc(rate, offset_seconds) for rate in (raw or [])]
-            rates = [rate for rate in rates if start_utc <= rate.time <= end_utc]
+            rates = [rate for rate in rates if rate.time <= end_utc]
             if _covers(rates, start_utc, end_utc, timedelta(seconds=bar_seconds)):
                 return rates
             if rates:
