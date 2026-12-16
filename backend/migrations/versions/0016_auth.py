@@ -15,7 +15,9 @@ def upgrade() -> None:
     op.create_table(
         "users",
         sa.Column("id", sa.Integer(), primary_key=True, nullable=False),
-        sa.Column("username", sa.String(length=128), nullable=False),
+        sa.Column(
+            "username", sa.String(length=128), nullable=False, unique=True
+        ),
         sa.Column("password_hash", sa.Text(), nullable=False),
         sa.Column("role", sa.String(length=32), nullable=False, server_default="user"),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default="1"),
@@ -26,7 +28,6 @@ def upgrade() -> None:
             server_default=sa.func.now(),
         ),
     )
-    op.create_unique_constraint("uq_users_username", "users", ["username"])
     op.create_table(
         "auth_tokens",
         sa.Column("id", sa.Integer(), primary_key=True, nullable=False),
@@ -37,7 +38,9 @@ def upgrade() -> None:
             nullable=False,
             index=True,
         ),
-        sa.Column("token_hash", sa.String(length=64), nullable=False),
+        sa.Column(
+            "token_hash", sa.String(length=64), nullable=False, unique=True
+        ),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
@@ -47,7 +50,6 @@ def upgrade() -> None:
             server_default=sa.func.now(),
         ),
     )
-    op.create_unique_constraint("uq_auth_tokens_hash", "auth_tokens", ["token_hash"])
 
 
 def downgrade() -> None:
