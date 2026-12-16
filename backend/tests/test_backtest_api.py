@@ -4,8 +4,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.api.routes import backtests as backtests_router
+from app.core.db import get_db
 from app.main import app
 from app.models import Bar, Base, Strategy, Symbol
+from app.services.auth import create_user
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -28,15 +30,37 @@ def _override_get_db():
         db.close()
 
 
-app.dependency_overrides[backtests_router.get_backtest_db] = _override_get_db
-
-
 @pytest.fixture()
 def client():
+    previous_auth = app.dependency_overrides.get(get_db)
+    previous_backtest = app.dependency_overrides.get(backtests_router.get_backtest_db)
+    app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[backtests_router.get_backtest_db] = _override_get_db
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
-    with TestClient(app) as test_client:
-        yield test_client
+    db = TestingSessionLocal()
+    try:
+        create_user(db, username="desk", password="correct horse")
+    finally:
+        db.close()
+    try:
+        with TestClient(app) as test_client:
+            login = test_client.post(
+                "/api/auth/login",
+                json={"username": "desk", "password": "correct horse"},
+            )
+            assert login.status_code == 200
+            test_client.headers["Authorization"] = f"Bearer {login.json()['token']}"
+            yield test_client
+    finally:
+        if previous_auth is None:
+            app.dependency_overrides.pop(get_db, None)
+        else:
+            app.dependency_overrides[get_db] = previous_auth
+        if previous_backtest is None:
+            app.dependency_overrides.pop(backtests_router.get_backtest_db, None)
+        else:
+            app.dependency_overrides[backtests_router.get_backtest_db] = previous_backtest
 
 
 def _seed_bars(prices: list[float], symbol: str = "EURUSD") -> None:
@@ -187,3 +211,8 @@ def test_missing_strategy_is_not_found(client: TestClient) -> None:
     response = client.post("/api/backtests", json=_payload(999999))
 
     assert response.status_code == 404, response.text
+
+def test_backtests_requires_auth(client: TestClient) -> None:
+    client.headers.pop("Authorization")
+    assert client.get("/api/backtests").status_code == 401
+    assert client.post("/api/backtests", json={}).status_code == 401
