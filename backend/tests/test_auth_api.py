@@ -80,6 +80,13 @@ def test_login_rejects_bad_credentials_and_tokens(client: TestClient) -> None:
     )
     assert client.get("/api/auth/me").status_code == 401
     assert client.get("/api/auth/me", headers={"Authorization": "Bearer nope"}).status_code == 401
+    # A short password is not a validation error at login; it is just wrong.
+    assert (
+        client.post(
+            "/api/auth/login", json={"username": "desk", "password": "short"}
+        ).status_code
+        == 401
+    )
 
 
 def test_password_policy_and_duplicate_user() -> None:
@@ -91,8 +98,8 @@ def test_password_policy_and_duplicate_user() -> None:
     try:
         with pytest.raises(ValueError):
             create(db, username="short", password="short")
-        create(db, username="desk2", password="long enough")
+        create(db, username="desk2", password="correct horse")
         with pytest.raises(ValueError):
-            create(db, username="desk2", password="another long one")
+            create(db, username="desk2", password="correct horse")
     finally:
         db.close()
