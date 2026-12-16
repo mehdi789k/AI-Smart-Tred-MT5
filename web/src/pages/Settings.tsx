@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../api/client";
 import { Card, EmptyState, ErrorState, Loading } from "../components/ui";
 
-type SymbolRow = { id: number; mt5_symbol: string; display_name?: string };
+type SymbolRow = { id: number; symbol: string; display_name?: string };
 
 type SymbolSettings = {
   fixed_volume: number;
@@ -31,7 +31,7 @@ export default function Settings() {
       .then((rows) => {
         if (!alive) return;
         setSymbols(rows);
-        if (rows.length > 0) setSymbol(rows[0].mt5_symbol);
+        if (rows.length > 0) setSymbol(rows[0].symbol);
       })
       .catch(() => {
         if (alive) setError("خطای دریافت نمادها");
@@ -115,8 +115,8 @@ export default function Settings() {
               className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
             >
               {symbols.map((row) => (
-                <option key={row.id} value={row.mt5_symbol}>
-                  {row.mt5_symbol}
+                <option key={row.id} value={row.symbol}>
+                  {row.symbol}
                 </option>
               ))}
             </select>

@@ -68,7 +68,7 @@ const apiFetch = vi.hoisted(() =>
       ];
     }
     if (path === "/api/symbols") {
-      return [{ id: 1, mt5_symbol: "EURUSD", display_name: "EURUSD" }];
+      return [{ id: 1, symbol: "EURUSD", display_name: "EURUSD" }];
     }
     if (path.startsWith("/api/symbols/EURUSD/settings")) {
       return {
