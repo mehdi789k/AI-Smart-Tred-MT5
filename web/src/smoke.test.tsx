@@ -67,6 +67,30 @@ const apiFetch = vi.hoisted(() =>
         },
       ];
     }
+    if (path.startsWith("/api/risk/state")) {
+      return {
+        id: 1,
+        strategy_id: 1,
+        day_key: "2026-12-16",
+        day_start_equity: 10000,
+        daily_peak_equity: 10100,
+        total_peak_equity: 10200,
+        reset_count: 0,
+      };
+    }
+    if (path.startsWith("/api/ml/models")) {
+      return [
+        {
+          id: 1,
+          name: "demo-model",
+          status: "trained",
+          metrics: { accuracy: 0.6 },
+        },
+      ];
+    }
+    if (path.startsWith("/api/ml/training/runs")) {
+      return [{ id: 1, symbol: "EURUSD", model_type: "logreg", status: "succeeded", metrics: { accuracy: 0.6 } }];
+    }
     if (path.startsWith("/api/optimize")) {
       return {
         best_params: { fast: 5, slow: 20, allow_short: true },
@@ -156,6 +180,18 @@ describe("dashboard smoke", () => {
     renderApp("/optimization");
     expect(await screen.findByRole("heading", { name: /بهینه/ })).toBeInTheDocument();
     expect(await screen.findByText("sma-opt")).toBeInTheDocument();
+  });
+
+  it("requires reason and actor before a risk reset", async () => {
+    const user = userEvent.setup();
+    setToken("existing-token");
+    renderApp("/risk");
+    const submit = await screen.findByRole("button", { name: "ریزش" });
+    expect(submit).toBeDisabled();
+
+    await user.type(screen.getByPlaceholderText("دلیل (اجباری)"), "manual check");
+    await user.type(screen.getByPlaceholderText("actor (اجباری)"), "desk");
+    expect(submit).toBeEnabled();
   });
 
   it("filters positions and orders by symbol", async () => {
