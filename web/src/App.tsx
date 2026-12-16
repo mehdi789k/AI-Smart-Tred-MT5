@@ -12,7 +12,9 @@ import Login from "./pages/Login";
 import Overview from "./pages/Overview";
 import Models from "./pages/Models";
 import Optimization from "./pages/Optimization";
+import Logs from "./pages/Logs";
 import Risk from "./pages/Risk";
+import Settings from "./pages/Settings";
 import Placeholder from "./pages/Placeholder";
 import Strategies from "./pages/Strategies";
 
@@ -37,15 +39,8 @@ export function AppRoutes() {
         <Route path="/optimization" element={<Optimization />} />
         <Route path="/models" element={<Models />} />
         <Route path="/risk" element={<Risk />} />
-        <Route
-          path="/logs"
-          element={
-            <Placeholder
-              title="لاگها"
-              description="viewer لاگ سیگنال/ترید/خطا و بکاپ در فاز بعدی (P8-T5)."
-            />
-          }
-        />
+        <Route path="/logs" element={<Logs />} />
+        <Route path="/settings" element={<Settings />} />
       </Route>
       <Route path="*" element={<Navigate to="/overview" replace />} />
     </Routes>

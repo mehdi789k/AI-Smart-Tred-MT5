@@ -67,6 +67,20 @@ const apiFetch = vi.hoisted(() =>
         },
       ];
     }
+    if (path === "/api/symbols") {
+      return [{ id: 1, mt5_symbol: "EURUSD", display_name: "EURUSD" }];
+    }
+    if (path.startsWith("/api/symbols/EURUSD/settings")) {
+      return {
+        fixed_volume: 0.5,
+        risk_percent: 1,
+        session_start: "09:00",
+        session_end: "17:00",
+        allow_short: true,
+        contract_size: 100,
+      };
+    }
+    if (path === "/api/backtests") return [];
     if (path.startsWith("/api/risk/state")) {
       return {
         id: 1,
@@ -192,6 +206,16 @@ describe("dashboard smoke", () => {
     await user.type(screen.getByPlaceholderText("دلیل (اجباری)"), "manual check");
     await user.type(screen.getByPlaceholderText("actor (اجباری)"), "desk");
     expect(submit).toBeEnabled();
+  });
+
+  it("shows settings and log pages", async () => {
+    setToken("existing-token");
+    renderApp("/settings");
+    expect(await screen.findByRole("heading", { name: "تنظیمات" })).toBeInTheDocument();
+    expect(await screen.findByText("EURUSD")).toBeInTheDocument();
+
+    renderApp("/logs");
+    expect(await screen.findByRole("heading", { name: "لاگ‌ها" })).toBeInTheDocument();
   });
 
   it("filters positions and orders by symbol", async () => {
