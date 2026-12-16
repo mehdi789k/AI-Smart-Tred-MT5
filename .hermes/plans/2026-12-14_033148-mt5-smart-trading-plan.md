@@ -740,3 +740,13 @@ docs/{adr,runbook.md,architecture.md}
 - **Commit:** `fix: require auth for live admin endpoints`
 
 **وضعیت اجرا:** completed. All `/api/live/approvals`, `/revoke`, `/kill-switch`, and `/attempts` routes now require `current_user`; a new test asserts 401 without a bearer token and the existing three tests log in and pass with it (4 total). Full backend suite: 182 passed, 1 deselected; web build and 9 smoke tests pass. Scope: live admin auth only; no live trading, and real MT5/Postgres integration remains unverified.
+
+
+#### P9-T6 — احراز هویت برای backup/restore
+- **زمان:** ۱۰ دقیقه
+- **کار:** current_user روی POST /backup، GET /backups، POST /restore؛ تست 401 و تست‌های قبلی با توکن.
+- **تست:** `test_backup_api.py` — یک تست 401، سه تست قبلی (4 passed).
+- **اعتبارسنجی:** `pytest backend/tests/test_backup_api.py -q` → `4 passed`؛ build/smoke.
+- **Commit:** `fix: require auth for backup/restore endpoints`
+
+**وضعیت اجرا:** completed. All staging backup/restore routes now require a bearer token; `test_backup_api.py` logs in, adds a 401 test for list/create/restore, and the three existing tests pass with auth (4 total). Full backend suite: 183 passed, 1 deselected; web build and 9 smoke tests pass. Scope: staging backup/restore auth only; no production restore and no real MT5/Postgres integration.
