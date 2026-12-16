@@ -134,3 +134,15 @@ def test_frontend_api_contract_smoke(client: TestClient) -> None:
     equity = client.get("/api/equity")
     assert equity.status_code == 200
     assert isinstance(equity.json(), dict)
+
+    bars = client.get("/api/bars?symbol=EURUSD&timeframe=M1&limit=10")
+    assert bars.status_code == 200
+    assert bars.json() == []
+
+    models = client.get("/api/ml/models")
+    assert models.status_code == 200
+    assert models.json() == []
+
+    runs = client.get("/api/ml/training/runs")
+    assert runs.status_code == 200
+    assert runs.json() == []
