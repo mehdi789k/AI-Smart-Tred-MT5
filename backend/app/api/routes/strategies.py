@@ -5,7 +5,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.api.routes.auth import current_user
 from app.core.db import get_db
+from app.models import User
 from app.models.strategy import Strategy
 from app.schemas.strategy import (
     StrategyCreate,
@@ -29,17 +31,23 @@ DbSession = Annotated[Session, Depends(get_db)]
 
 
 @router.get("/meta", response_model=list[StrategyMeta])
-def strategy_meta() -> list[StrategyMeta]:
+def strategy_meta(
+    user: Annotated[User, Depends(current_user)],
+) -> list[StrategyMeta]:
     return [StrategyMeta(**item) for item in registry.metadata()]
 
 
 @router.get("/strategies", response_model=list[StrategyResponse])
-def list_strategies(db: DbSession) -> list[StrategyResponse]:
+def list_strategies(
+    user: Annotated[User, Depends(current_user)],
+    db: DbSession,
+) -> list[StrategyResponse]:
     return strategy_service.list_strategies(db)
 
 
 @router.post("/strategies", response_model=StrategyResponse, status_code=201)
 def create_strategy(
+    user: Annotated[User, Depends(current_user)],
     payload: StrategyCreate,
     db: DbSession,
 ) -> StrategyResponse:
@@ -50,7 +58,11 @@ def create_strategy(
 
 
 @router.get("/strategies/{strategy_id}", response_model=StrategyResponse)
-def get_strategy(strategy_id: int, db: DbSession) -> StrategyResponse:
+def get_strategy(
+    user: Annotated[User, Depends(current_user)],
+    strategy_id: int,
+    db: DbSession,
+) -> StrategyResponse:
     try:
         return strategy_service.get_strategy(db, strategy_id)
     except strategy_service.StrategyNotFoundError as exc:
@@ -59,6 +71,7 @@ def get_strategy(strategy_id: int, db: DbSession) -> StrategyResponse:
 
 @router.patch("/strategies/{strategy_id}", response_model=StrategyResponse)
 def update_strategy(
+    user: Annotated[User, Depends(current_user)],
     strategy_id: int,
     payload: StrategyUpdate,
     db: DbSession,
@@ -72,7 +85,11 @@ def update_strategy(
 
 
 @router.get("/strategies/{strategy_id}/versions", response_model=list[StrategyVersionResponse])
-def list_strategy_versions(strategy_id: int, db: DbSession) -> list[StrategyVersionResponse]:
+def list_strategy_versions(
+    user: Annotated[User, Depends(current_user)],
+    strategy_id: int,
+    db: DbSession,
+) -> list[StrategyVersionResponse]:
     try:
         return strategy_service.list_versions(db, strategy_id)
     except strategy_service.StrategyNotFoundError as exc:
@@ -80,7 +97,11 @@ def list_strategy_versions(strategy_id: int, db: DbSession) -> list[StrategyVers
 
 
 @router.delete("/strategies/{strategy_id}", status_code=204)
-def delete_strategy(strategy_id: int, db: DbSession) -> None:
+def delete_strategy(
+    user: Annotated[User, Depends(current_user)],
+    strategy_id: int,
+    db: DbSession,
+) -> None:
     try:
         strategy_service.delete_strategy(db, strategy_id)
     except strategy_service.StrategyNotFoundError as exc:
@@ -90,6 +111,7 @@ def delete_strategy(strategy_id: int, db: DbSession) -> None:
 
 @router.post("/strategies/{strategy_id}/versions/{version}/code")
 def upload_strategy_code(
+    user: Annotated[User, Depends(current_user)],
     strategy_id: int,
     version: int,
     db: DbSession,
@@ -104,6 +126,7 @@ def upload_strategy_code(
 
 @router.get("/strategies/{strategy_id}/versions/{version}/code")
 def get_strategy_code(
+    user: Annotated[User, Depends(current_user)],
     strategy_id: int,
     version: int,
     db: DbSession,
@@ -116,6 +139,7 @@ def get_strategy_code(
 
 @router.get("/strategies/{strategy_id}/versions/{version_from}/diff/{version_to}")
 def diff_strategy_versions(
+    user: Annotated[User, Depends(current_user)],
     strategy_id: int,
     version_from: int,
     version_to: int,
@@ -129,6 +153,7 @@ def diff_strategy_versions(
 
 @router.post("/strategies/{strategy_id}/versions/{version}/execution-check")
 def check_execution(
+    user: Annotated[User, Depends(current_user)],
     strategy_id: int,
     version: int,
     code: str,

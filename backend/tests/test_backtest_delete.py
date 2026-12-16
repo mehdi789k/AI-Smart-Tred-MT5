@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import pytest
 from app.api.routes import backtests as backtests_router
+from app.core.db import get_db
 from app.main import app
 from app.models import BacktestRun, Bar, Base, Strategy, Symbol
+from app.services.auth import create_user
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -36,10 +38,22 @@ def _clean_db():
 @pytest.fixture()
 def client():
     saved_overrides = dict(app.dependency_overrides)
+    app.dependency_overrides[get_db] = _override_get_db
     app.dependency_overrides[backtests_router.get_backtest_db] = _override_get_db
     app.dependency_overrides[backtests_router.get_export_db] = _override_get_db
     try:
+        db = TestingSessionLocal()
+        try:
+            create_user(db, username="tester", password="correct horse")
+        finally:
+            db.close()
         with TestClient(app) as test_client:
+            login = test_client.post(
+                "/api/auth/login",
+                json={"username": "tester", "password": "correct horse"},
+            )
+            assert login.status_code == 200
+            test_client.headers["Authorization"] = f"Bearer {login.json()['token']}"
             yield test_client
     finally:
         app.dependency_overrides.clear()

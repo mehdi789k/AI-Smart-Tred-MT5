@@ -4,8 +4,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.api.routes import backtests as backtests_router
+from app.core.db import get_db
 from app.main import app
 from app.models import Bar, Base, Strategy, Symbol
+from app.services.auth import create_user
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -35,8 +37,43 @@ app.dependency_overrides[backtests_router.get_backtest_db] = _override_get_db
 def client():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
-    with TestClient(app) as test_client:
-        yield test_client
+    saved_overrides = dict(app.dependency_overrides)
+    app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[backtests_router.get_backtest_db] = _override_get_db
+    app.dependency_overrides[backtests_router.get_export_db] = _override_get_db
+    try:
+        db = TestingSessionLocal()
+        try:
+            create_user(db, username="tester", password="correct horse")
+        finally:
+            db.close()
+        with TestClient(app) as test_client:
+            login = test_client.post(
+                "/api/auth/login",
+                json={"username": "tester", "password": "correct horse"},
+            )
+            assert login.status_code == 200
+            test_client.headers["Authorization"] = f"Bearer {login.json()['token']}"
+            yield test_client
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(saved_overrides)
+
+
+@pytest.fixture()
+def anon_client():
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    saved_overrides = dict(app.dependency_overrides)
+    app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[backtests_router.get_backtest_db] = _override_get_db
+    app.dependency_overrides[backtests_router.get_export_db] = _override_get_db
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(saved_overrides)
 
 
 def _seed_bars(prices: list[float], symbol: str = "EURUSD") -> None:
@@ -187,3 +224,11 @@ def test_missing_strategy_is_not_found(client: TestClient) -> None:
     response = client.post("/api/backtests", json=_payload(999999))
 
     assert response.status_code == 404, response.text
+
+
+def test_backtest_routes_require_auth(anon_client: TestClient) -> None:
+    assert anon_client.get("/api/backtests").status_code == 401
+    assert anon_client.post("/api/backtests", json=_payload(1)).status_code == 401
+    assert anon_client.get("/api/backtests/1").status_code == 401
+    assert anon_client.delete("/api/backtests/1").status_code == 401
+    assert anon_client.get("/api/backtests/1/export").status_code == 401
