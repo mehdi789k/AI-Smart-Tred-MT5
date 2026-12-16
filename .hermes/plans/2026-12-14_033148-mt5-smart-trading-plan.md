@@ -810,3 +810,10 @@ docs/{adr,runbook.md,architecture.md}
 - **Commit:** `test: add frontend API contract smoke`
 
 **وضعیت اجرا:** completed. `test_api_contract_smoke.py` exercises the real backend against an isolated SQLite DB with a logged-in user and verifies the response shapes the frontend smoke mocks rely on (empty lists/defaults for live, scoring, symbols, backups, strategies, backtests). Full backend suite: 188 passed, 1 deselected; web build and 9 smoke tests pass. Scope: API contract smoke only; no browser E2E, no production restore, and real MT5/Postgres integration remains unverified.
+
+
+### وضعیت نهایی (۲۰۲۶-12-16)
+- همهٔ فازهای P0 تا P10 در پلن “completed” هستند؛ P9-T11b (isolation تست sync) و P10-T1 (API contract smoke) هم ثبت شدند.
+- تأیید نهایی: Python **188 passed، 1 deselected**؛ `ruff`/`compileall` سبز؛ فرانت build سبز و **9/9 smoke** سبز.
+- P9-T11 (احراز هویت strategies/backtests) به دلیل ۱۹ شکست در فیکسچرهای تست (backtest/custom/sync) **revert** شد (`fc23fbb`) و بهعنوان کار تکمیلشده ثبت نشد؛ مسیرها هنوز بدون auth هستند.
+- ناتمام/خارج از پلن: تست E2E مرورگر واقعی، integration واقعی MT5/Postgres، restore production، و احراز هویت strategies/backtests. هیچ ترید زنده‌ای انجام نشده.

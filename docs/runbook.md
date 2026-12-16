@@ -144,3 +144,11 @@ curl "http://127.0.0.1:8000/api/data/status?symbol=EURUSD&timeframe=M1"
 - بعد از هر فاز/تغییر عملیاتی: حالت/آستانه/command/مسیر/تست/build/بکاپ/integration/ناتیفای را بهروز کن.
 - دستورها/مسیرها با محیط واقعی (Python/DB/MT5/port) تطبیق داده شود؛ تاریخ/نسخه/اختیارها تصریح.
 - قبل از live: go-live checklist (paper مدت/OOS/ریسک/بکاپ/restore/لاگ/approval)؛ ناکافی => paper/disabled.
+
+## ۱۳. وضعیت نهایی (۲۰۲۶-12-16)
+
+- Backend: **188 passed، 1 deselected**؛ `ruff`/`compileall` سبز.
+- Frontend: build سبز؛ **9/9 smoke** سبز.
+- پلن P0-P10 بسته شد؛ P9-T11b و P10-T1 ثبت شدند. P9-T11 revert شده است.
+- ناتمام خارج از پلن: E2E مرورگر، integration واقعی MT5/Postgres، restore production، auth strategies/backtests.
+- هیچ ترید زنده/restore تولیدی انجام نشده؛ همهٔ تست‌ها hermetic/FakeMT5 هستند.
