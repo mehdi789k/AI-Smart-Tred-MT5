@@ -15,7 +15,7 @@ type AuthContextValue = {
   user: User | null;
   status: "loading" | "authenticated" | "anonymous";
   login: (username: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -59,7 +59,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus("authenticated");
   }
 
-  function logout(): void {
+  async function logout(): Promise<void> {
+    const token = getToken();
+    if (token) {
+      try {
+        await apiFetch("/api/auth/logout", { method: "POST" });
+      } catch {
+        // Local logout still wins when the server is unavailable or the token is stale.
+      }
+    }
     setToken(null);
     setUser(null);
     setStatus("anonymous");
