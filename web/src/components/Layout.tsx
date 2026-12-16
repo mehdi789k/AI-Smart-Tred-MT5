@@ -4,6 +4,7 @@ import { useAuth } from "../auth/AuthContext";
 const links = [
   { to: "/overview", label: "نمای کلی" },
   { to: "/strategies", label: "استراتژیها" },
+  { to: "/optimization", label: "بهینه‌سازی" },
   { to: "/models", label: "مدلها" },
   { to: "/risk", label: "ریسک" },
   { to: "/logs", label: "لاگها" },

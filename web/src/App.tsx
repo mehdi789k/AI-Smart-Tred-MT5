@@ -10,7 +10,9 @@ import { Layout } from "./components/Layout";
 import { Loading } from "./components/ui";
 import Login from "./pages/Login";
 import Overview from "./pages/Overview";
+import Optimization from "./pages/Optimization";
 import Placeholder from "./pages/Placeholder";
+import Strategies from "./pages/Strategies";
 
 function RequireAuth() {
   const { status } = useAuth();
@@ -29,15 +31,8 @@ export function AppRoutes() {
       <Route path="/login" element={<Login />} />
       <Route element={<RequireAuth />}>
         <Route path="/overview" element={<Overview />} />
-        <Route
-          path="/strategies"
-          element={
-            <Placeholder
-              title="استراتژیها"
-              description="ساخت/ویرایش استراتژی، نسخهها و کد در فاز بعدی (P8-T3)."
-            />
-          }
-        />
+        <Route path="/strategies" element={<Strategies />} />
+        <Route path="/optimization" element={<Optimization />} />
         <Route
           path="/models"
           element={

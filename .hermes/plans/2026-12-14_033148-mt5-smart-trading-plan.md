@@ -666,7 +666,9 @@ docs/{adr,runbook.md,architecture.md}
 - **کار:** لیست/ساخت/ویرایش/نسخهها/دانلود/آپلود کد؛ فرم پارامتر؛ اجرای بکتست با پیشنمایش هزینه/بازه؛ نمایش نتایج/معاملات/خروجی CSV/حذف؛ صفحهٔ بهینهسازی با پیشنمایش و apply. Monaco و بارگذاری/دانلود. بدون اجرای کد در مرورگر.
 - **تست:** build + smoke با mocked API؛ API tests قبلی. دکمهٔ بکتست با payload کامل (نه فیلد گمشده)؛ 422 را نشان دهد.
 - **اعتبارسنجی:** `npm run build --prefix web`؛ `pytest backend/tests/test_backtest_api.py backend/tests/test_strategy_api.py -q` pass؛ smoke UI.
-- **Commit:** `feat: add strategy/code/backtest/optimization dashboard workflows`
+- **Commit:** `feat: add strategy/backtest/optimization dashboard workflows`
+
+**وضعیت اجرا:** completed. Backend adds `POST /api/optimize` (loads bars from SQLite for the strategy/symbol/timeframe, runs `optimize_walk_forward` with the supplied grid/window sizes/costs, returns best params/metric, windows, OOS metrics and per-window results; 422 for insufficient bars/unknown strategy). `test_optimizer_api.py` (2 tests) covers a successful SMA walk-forward with grid fast/slow/allow_short and a 422 when there are not enough bars. Frontend: `/strategies` now lists/creates/edits strategies (parameters JSON), lists versions, loads/updates code, runs version diffs and execution checks, runs backtests with complete cost fields, shows metrics/trades/equity SVG, exports CSV via authenticated fetch and deletes runs. `/optimization` builds a walk-forward request from strategy/symbol/timeframe/grid/sizes and can apply the best params back to the strategy. Routes and nav are wired; 4 frontend smoke tests pass (login → overview, overview with token, symbol filter + charts, optimization form). Scope: UI/backend preview and apply; no in-browser strategy execution, no real MT5/Postgres integration, and the optimization form submit is not covered by a browser test (only form rendering).
 
 #### P8-T4 — ML، امتیاز، ریسک/سرمایه
 - **زمان:** ۳۰ دقیقه

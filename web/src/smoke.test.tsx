@@ -53,6 +53,31 @@ const apiFetch = vi.hoisted(() =>
         { time: "2026-12-16T09:01:00+00:00", open: 1.105, high: 1.12, low: 1.10, close: 1.115, volume: 10 },
       ];
     }
+    if (path === "/api/strategies") {
+      return [
+        {
+          id: 1,
+          name: "sma-opt",
+          type: "sma",
+          symbol: "EURUSD",
+          timeframe: "M1",
+          parameters: { fast: 5, slow: 10, allow_short: true },
+          enabled: true,
+          version: 1,
+        },
+      ];
+    }
+    if (path.startsWith("/api/optimize")) {
+      return {
+        best_params: { fast: 5, slow: 20, allow_short: true },
+        best_metric: 0.5,
+        windows: 2,
+        out_of_sample_metrics: [0.4, 0.6],
+        window_results: [
+          { window_index: 1, best_params: { fast: 5, slow: 20 }, best_metric: 0.5 },
+        ],
+      };
+    }
     if (path.startsWith("/api/orders")) {
       return [
         {
@@ -124,6 +149,13 @@ describe("dashboard smoke", () => {
     expect((await screen.findAllByText("GBPUSD")).length).toBeGreaterThan(0);
     expect(await screen.findByTestId("candle-chart")).toBeInTheDocument();
     expect(await screen.findByTestId("equity-chart")).toBeInTheDocument();
+  });
+
+  it("shows the optimization form with strategies", async () => {
+    setToken("existing-token");
+    renderApp("/optimization");
+    expect(await screen.findByRole("heading", { name: /بهینه/ })).toBeInTheDocument();
+    expect(await screen.findByText("sma-opt")).toBeInTheDocument();
   });
 
   it("filters positions and orders by symbol", async () => {
