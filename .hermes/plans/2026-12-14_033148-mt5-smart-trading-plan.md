@@ -659,6 +659,8 @@ docs/{adr,runbook.md,architecture.md}
 - **اعتبارسنجی:** `npm run build --prefix web`؛ Playwright smoke (در صورت وجود) pass؛ دستی در مرورگر: نمودار/جدول با دادهٔ fixture دیده شود.
 - **Commit:** `feat: add dashboard overview, charts, and positions/orders`
 
+**وضعیت اجرا:** completed. Backend adds read-only `GET /api/positions` (open PaperTrades, optional symbol/strategy/limit), `GET /api/orders` (recent PaperOrders with symbol/status filters), `GET /api/equity` (aggregate day_start_total, peak maxima, open count, closed PnL, an equity_curve built from closed trades, and as_of), and `GET /api/bars` (OHLCV for a symbol/timeframe, newest first). The Overview page now polls `/api/equity`, `/api/positions`, `/api/orders` and `/api/bars` every 15s with loading/error/retry states, symbol and date filters, four equity/peak cards, open-position and recent-order tables, an SVG candlestick chart, and an SVG equity curve. `test_dashboard_api.py` (3 tests) covers positions/orders filters, the equity aggregation/curve, and bars; the frontend smoke suite (3 tests) covers login → overview, overview with a token, symbol filtering, and both charts. Scope: paper/dashboard reads and SVG charts (no external chart library); no live trading or real MT5/Postgres integration. Next: P8-T3 strategies/code/backtest/optimization.
+
 #### P8-T3 — استراتژیها، کد، بکتست، بهینهسازی
 - **زمان:** ۳۰ دقیقه
 - **کار:** لیست/ساخت/ویرایش/نسخهها/دانلود/آپلود کد؛ فرم پارامتر؛ اجرای بکتست با پیشنمایش هزینه/بازه؛ نمایش نتایج/معاملات/خروجی CSV/حذف؛ صفحهٔ بهینهسازی با پیشنمایش و apply. Monaco و بارگذاری/دانلود. بدون اجرای کد در مرورگر.

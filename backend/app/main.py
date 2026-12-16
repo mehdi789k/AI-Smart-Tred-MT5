@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from app.api.routes.backtests import router as backtests_router
+from app.api.routes.dashboard import router as dashboard_router
 from app.api.routes.ml import router as ml_router
 from app.api.routes.risk import router as risk_router
 from app.api.routes.scoring import router as scoring_router
@@ -18,6 +19,7 @@ settings = get_settings()
 app = FastAPI(title=settings.app_name, version="0.1.0")
 app.include_router(ml_router)
 app.include_router(backtests_router)
+app.include_router(dashboard_router)
 app.include_router(scoring_router)
 app.include_router(risk_router)
 app.include_router(strategies_router)

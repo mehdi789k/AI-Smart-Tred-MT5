@@ -12,8 +12,69 @@ const apiFetch = vi.hoisted(() =>
       return { token: "test-token", user: { username: "demo", role: "admin" } };
     }
     if (path === "/auth/me") return { username: "demo", role: "admin" };
-    if (path === "/data/status") return { is_connected: true, last_sync: null, bars: 30 };
-    if (path === "/meta") return { paper_only: true, strategies: 0 };
+    if (path === "/api/equity") {
+      return {
+        day_start_total: 10_000,
+        daily_peak_max: 10_100,
+        total_peak_max: 10_200,
+        open_positions: 2,
+        closed_pnl_total: 35,
+        equity_curve: [{ time: "2026-12-16T09:00:00+00:00", equity: 0 }],
+        as_of: "2026-12-16T10:00:00+00:00",
+      };
+    }
+    if (path === "/api/positions") {
+      return [
+        {
+          trade_id: 1,
+          symbol: "EURUSD",
+          side: "buy",
+          volume: 0.5,
+          entry_price: 1.1,
+          entry_time: "2026-12-16T09:00:00+00:00",
+          bars_held: 5,
+          status: "open",
+        },
+        {
+          trade_id: 2,
+          symbol: "GBPUSD",
+          side: "sell",
+          volume: 0.2,
+          entry_price: 1.27,
+          entry_time: "2026-12-16T09:05:00+00:00",
+          bars_held: 2,
+          status: "open",
+        },
+      ];
+    }
+    if (path.startsWith("/api/bars")) {
+      return [
+        { time: "2026-12-16T09:00:00+00:00", open: 1.1, high: 1.11, low: 1.09, close: 1.105, volume: 10 },
+        { time: "2026-12-16T09:01:00+00:00", open: 1.105, high: 1.12, low: 1.10, close: 1.115, volume: 10 },
+      ];
+    }
+    if (path.startsWith("/api/orders")) {
+      return [
+        {
+          order_id: 1,
+          symbol: "EURUSD",
+          side: "buy",
+          volume: 0.5,
+          status: "filled",
+          created_at: "2026-12-16T09:00:00+00:00",
+          reject_reason: null,
+        },
+        {
+          order_id: 2,
+          symbol: "GBPUSD",
+          side: "sell",
+          volume: 0.2,
+          status: "rejected",
+          created_at: "2026-12-16T09:05:00+00:00",
+          reject_reason: "session",
+        },
+      ];
+    }
     return {};
   }),
 );
@@ -51,6 +112,7 @@ describe("dashboard smoke", () => {
     expect(
       await screen.findByRole("heading", { name: "نمای کلی" }),
     ).toBeInTheDocument();
+    expect((await screen.findAllByText("EURUSD")).length).toBeGreaterThan(0);
   });
 
   it("renders overview with an existing token", async () => {
@@ -59,5 +121,19 @@ describe("dashboard smoke", () => {
     expect(
       await screen.findByRole("heading", { name: "نمای کلی" }),
     ).toBeInTheDocument();
+    expect((await screen.findAllByText("GBPUSD")).length).toBeGreaterThan(0);
+    expect(await screen.findByTestId("candle-chart")).toBeInTheDocument();
+    expect(await screen.findByTestId("equity-chart")).toBeInTheDocument();
+  });
+
+  it("filters positions and orders by symbol", async () => {
+    const user = userEvent.setup();
+    setToken("existing-token");
+    renderApp("/overview");
+    expect((await screen.findAllByText("EURUSD")).length).toBeGreaterThan(0);
+
+    await user.selectOptions(screen.getByLabelText("نماد"), "GBPUSD");
+    expect(screen.queryByText("filled")).not.toBeInTheDocument();
+    expect(screen.getByText("rejected — session")).toBeInTheDocument();
   });
 });
