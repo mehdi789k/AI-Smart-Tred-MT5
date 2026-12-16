@@ -12,6 +12,7 @@ from app.models.risk import RiskEvent, RiskState
 from app.models.scoring import ScoreSnapshot, ScoreWeightChange
 from app.models.strategy import Strategy, StrategyVersion
 from app.models.symbol import Symbol, SymbolSettings
+from app.models.worker import WorkerLock
 
 __all__ = [
     "Base",
@@ -42,5 +43,6 @@ __all__ = [
     "LiveApprovalEvent",
     "LiveOrderAttempt",
     "KillSwitchState",
-    "OrderReconciliation",
-]
+        "OrderReconciliation",
+        "WorkerLock",
+    ]
