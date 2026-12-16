@@ -96,7 +96,8 @@ def test_large_start_gap_is_rejected() -> None:
 
 
 def test_middle_hole_is_rejected() -> None:
-    # Missing 09:00 and 10:00 UTC bars leave a 2-hour hole in the middle.
+    # Missing 09:00 and 10:00 UTC bars leave a 3-hour hole (two missing bars):
+    # that is a real outage, not a single skipped print, and must fail loudly.
     rates = [
         _h1_rate(datetime(2026, 12, 15, 6, tzinfo=UTC) + timedelta(hours=h), 2600.0 + h)
         for h in range(24)
@@ -111,3 +112,25 @@ def test_middle_hole_is_rejected() -> None:
             datetime(2026, 12, 16, 5, 30, tzinfo=UTC),
             offset_seconds=OFFSET,
         )
+
+
+def test_single_middle_bar_gap_is_accepted() -> None:
+    # Brokers routinely omit one hourly bar (real MT5 XAUUSD_l H1 lost the
+    # 03:30 server bar). One missing bar is tolerated and logged; two or more
+    # still fail. Expect 23 bars spanning the window.
+    rates = [
+        _h1_rate(datetime(2026, 12, 15, 6, tzinfo=UTC) + timedelta(hours=h), 2600.0 + h)
+        for h in range(24)
+        if h != 3  # 09:00 UTC missing on 12-15
+    ]
+    got = fetch_rates(
+        LateFirstBarClient(rates),
+        "XAUUSD_l",
+        "H1",
+        datetime(2026, 12, 15, 5, 30, tzinfo=UTC),
+        datetime(2026, 12, 16, 5, 30, tzinfo=UTC),
+        offset_seconds=OFFSET,
+    )
+    assert len(got) == 23
+    assert got[0].time == datetime(2026, 12, 15, 6, tzinfo=UTC)
+    assert got[-1].time == datetime(2026, 12, 16, 5, tzinfo=UTC)

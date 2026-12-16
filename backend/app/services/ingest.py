@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -12,6 +13,8 @@ from app.adapters.mt5_client import Rate
 from app.core.timeutil import server_to_utc, utc_to_server
 from app.models.bar import Bar, DataSyncState
 from app.models.symbol import Symbol
+
+logger = logging.getLogger(__name__)
 
 
 class IngestError(Exception):
@@ -83,6 +86,20 @@ def _rate_to_utc(rate: Rate, offset_seconds: int) -> Rate:
     )
 
 
+def _missing_bar_count(
+    rates: Sequence[Rate],
+    coverage_seconds: timedelta,
+) -> int:
+    """Count missing bars in a contiguous-ish series (one-bar tolerance)."""
+    tolerance = timedelta(seconds=1)
+    total = 0
+    for prev, curr in zip(rates, rates[1:], strict=False):
+        span = (curr.time - prev.time) / coverage_seconds
+        if span > 1 + tolerance / coverage_seconds:
+            total += max(0, round(span) - 1)
+    return total
+
+
 def _covers(
     rates: Sequence[Rate],
     start: datetime,
@@ -100,11 +117,13 @@ def _covers(
         # jump forward and lose history. Only one bar of start-edge lag is
         # acceptable (a broker day grid can start one bar after the window).
         return False
-    # The series must be contiguous (one-bar tolerance) all the way to the
-    # newest available bar, which must cover the window end.
-    for prev, curr in zip(rates, rates[1:], strict=False):
-        if curr.time - prev.time > coverage_seconds + tolerance:
-            return False
+    # The newest available bar must cover the window end and the series must
+    # be contiguous, with at most one missing bar anywhere: brokers routinely
+    # omit a single hourly bar (e.g. a maintenance/deal-break print), and
+    # rejecting the whole sync would stall daily use. Two or more missing
+    # bars is a real outage and still fails loudly.
+    if _missing_bar_count(rates, coverage_seconds) > 1:
+        return False
     return True
 
 
@@ -137,6 +156,16 @@ def fetch_rates(
         else:
             rates = [_rate_to_utc(rate, offset_seconds) for rate in (raw or [])]
             rates = [rate for rate in rates if rate.time <= end_utc]
+            missing = _missing_bar_count(rates, timedelta(seconds=bar_seconds))
+            if missing:
+                logger.warning(
+                    "data gap: %s %s has %d missing bar(s) between %s and %s",
+                    symbol,
+                    timeframe,
+                    missing,
+                    rates[0].time.isoformat() if rates else "n/a",
+                    rates[-1].time.isoformat() if rates else "n/a",
+                )
             if _covers(rates, start_utc, end_utc, timedelta(seconds=bar_seconds)):
                 return rates
             if rates:
