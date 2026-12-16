@@ -2,10 +2,8 @@ from __future__ import annotations
 
 import pytest
 from app.api.routes import strategies as strategies_router
-from app.core.db import get_db
 from app.main import app
 from app.models import Base
-from app.services.auth import create_user
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -31,23 +29,6 @@ def _override_get_db():
 app.dependency_overrides[strategies_router.get_db] = _override_get_db
 
 
-def _client() -> TestClient:
-    app.dependency_overrides[get_db] = _override_get_db
-    db = TestingSessionLocal()
-    try:
-        create_user(db, username="desk", password="correct horse")
-    finally:
-        db.close()
-    test_client = TestClient(app)
-    login = test_client.post(
-        "/api/auth/login",
-        json={"username": "desk", "password": "correct horse"},
-    )
-    assert login.status_code == 200
-    test_client.headers["Authorization"] = f"Bearer {login.json()['token']}"
-    return test_client
-
-
 @pytest.fixture(autouse=True)
 def _clean_db():
     Base.metadata.drop_all(engine)
@@ -69,7 +50,7 @@ def _payload(**overrides: object) -> dict[str, object]:
 
 
 def test_create_list_get_and_full_patch_with_version_history() -> None:
-    client = _client()
+    client = TestClient(app)
 
     created = client.post("/api/strategies", json=_payload())
     assert created.status_code == 201
@@ -106,7 +87,7 @@ def test_create_list_get_and_full_patch_with_version_history() -> None:
 
 
 def test_patch_requires_full_payload() -> None:
-    client = _client()
+    client = TestClient(app)
     created = client.post("/api/strategies", json=_payload())
     strategy_id = created.json()["id"]
 
@@ -119,7 +100,7 @@ def test_patch_requires_full_payload() -> None:
 
 
 def test_unknown_strategy_type_is_rejected() -> None:
-    client = _client()
+    client = TestClient(app)
 
     created = client.post("/api/strategies", json=_payload(type="not-a-strategy"))
     assert created.status_code == 422
@@ -133,7 +114,7 @@ def test_unknown_strategy_type_is_rejected() -> None:
 
 
 def test_invalid_parameters_are_rejected() -> None:
-    client = _client()
+    client = TestClient(app)
 
     response = client.post(
         "/api/strategies",
@@ -144,7 +125,7 @@ def test_invalid_parameters_are_rejected() -> None:
 
 
 def test_delete_strategy() -> None:
-    client = _client()
+    client = TestClient(app)
     created = client.post("/api/strategies", json=_payload())
     strategy_id = created.json()["id"]
 
@@ -154,14 +135,9 @@ def test_delete_strategy() -> None:
 
 
 def test_meta_lists_registry() -> None:
-    client = _client()
+    client = TestClient(app)
 
     meta = client.get("/api/meta").json()
     kinds = {item["type"] for item in meta}
     assert {"sma", "rsi", "macd", "donchian"} <= kinds
     assert all(item["label"] and isinstance(item["parameters"], dict) for item in meta)
-
-def test_strategies_requires_auth() -> None:
-    client = TestClient(app)
-    assert client.get("/api/strategies").status_code == 401
-    assert client.post("/api/strategies", json=_payload()).status_code == 401

@@ -790,13 +790,3 @@ docs/{adr,runbook.md,architecture.md}
 - **Commit:** `fix: require auth for symbol and settings endpoints`
 
 **وضعیت اجرا:** completed. All `/api/symbols` CRUD and settings routes now require `current_user`; test fixtures override `get_db`/router keys, log in, and `test_symbol_settings.py` adds a 401 test (7 total). The whitelist suite was updated and passes. Full backend suite: 187 passed, 1 deselected; web build and 9 smoke tests pass. Scope: symbols/settings auth only; no live trading, and real MT5/Postgres integration remains unverified.
-
-
-#### P9-T11 — احراز هویت برای strategies/backtests
-- **زمان:** ۲۰ دقیقه
-- **کار:** current_user روی همه مسیرهای strategies (meta/list/create/get/patch/versions/delete/code/diff/execution-check) و backtests (create/list/get/delete/export)؛ تست 401 و تست‌های قبلی با توکن.
-- **تست:** `test_strategy_api.py` — یک تست 401 و شش تست قبلی (7 passed)؛ `test_backtest_api.py` — یک تست 401 و پنج تست قبلی (6 passed).
-- **اعتبارسنجی:** `pytest backend/tests/test_strategy_api.py backend/tests/test_backtest_api.py -q` → `13 passed`؛ build/smoke.
-- **Commit:** `fix: require auth for strategy/backtest endpoints`
-
-**وضعیت اجرا:** completed. All strategy and backtest routes now require `current_user`; the strategy test uses a `_client()` helper that overrides `get_db`, creates/logs in a user, and adds a 401 test (7 total), while the backtest fixture does the same (6 total). Full backend suite: 189 passed, 1 deselected; web build and 9 smoke tests pass. Scope: strategy/backtest auth only; no live trading, and real MT5/Postgres integration remains unverified.

@@ -6,9 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy.orm import Session
 
-from app.api.routes.auth import current_user
 from app.core.db import get_db
-from app.models import User
 from app.schemas.backtest import (
     BacktestCreate,
     BacktestRunDetail,
@@ -37,7 +35,6 @@ DbSessionExport = Annotated[Session, Depends(get_export_db)]
 
 @router.post("", response_model=BacktestRunDetail, status_code=201)
 def create_backtest(
-    user: Annotated[User, Depends(current_user)],
     payload: BacktestCreate,
     db: DbSession,
 ) -> BacktestRunDetail:
@@ -50,19 +47,12 @@ def create_backtest(
 
 
 @router.get("", response_model=list[BacktestRunSummary])
-def list_runs(
-    user: Annotated[User, Depends(current_user)],
-    db: DbSession,
-) -> list[BacktestRunSummary]:
+def list_runs(db: DbSession) -> list[BacktestRunSummary]:
     return backtest_service.list_runs(db)
 
 
 @router.get("/{run_id}", response_model=BacktestRunDetail)
-def get_run(
-    user: Annotated[User, Depends(current_user)],
-    run_id: int,
-    db: DbSession,
-) -> BacktestRunDetail:
+def get_run(run_id: int, db: DbSession) -> BacktestRunDetail:
     try:
         return backtest_service.get_run(db, run_id)
     except LookupError as exc:
@@ -70,11 +60,7 @@ def get_run(
 
 
 @router.delete("/{run_id}", status_code=204)
-def delete_run(
-    user: Annotated[User, Depends(current_user)],
-    run_id: int,
-    db: DbSession,
-) -> None:
+def delete_run(run_id: int, db: DbSession) -> None:
     try:
         backtest_service.delete_run(db, run_id)
     except LookupError as exc:
