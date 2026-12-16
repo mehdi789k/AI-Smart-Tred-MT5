@@ -1,7 +1,7 @@
 # تکمیل نواقص باقیمانده و راهاندازی برای استفادهٔ روزمره
 
 - **تاریخ:** ۲۰۲۶-۱۲-۱۶ (۱۱:۴۵ ایران)
-- **وضعیت:** plan؛ اجرا فقط پس از تأیید صریح کاربر.
+- **وضعیت:** اجرا شد ۲۰۲۶-۱۲-۱۶؛ sync واقعی 16/16 `ok`، Task Scheduler با action درست و stop→start تست شد (`LastTaskResult 0`)، استک running (API/worker/web)؛ suite 220 passed و web 15/15 سبز. باقی: ورود مرورگر با vault (رمز ذخیرهشده ۵ کاراکتری است و بهروز نشده) و production restore/live order adapter (خارج دامنه). commitها: `148ccb4`, `1153583`, `7ab72a4`, `ab1bdf3` (+ docs/lesson).
 - **مخاطب:** پیادهساز با صفر زمینه دربارهٔ این مخزن.
 - **مرجعها:** `.hermes/plans/2026-12-16_073227-mt5-daily-use-hardening.md` (پلن قبلی، فاز 0–6 انجام و مستند شده)، `.hermes/plans/2026-12-14_033148-mt5-smart-trading-plan.md`، اسکیل `mt5-smart-trading-project`، `docs/runbook.md` §1، `docs/RUN_WINDOWS.md`.
 - **توجه:** `AGENTS.md` این مخزن با unicode نامرئی مسدود است و بارگذاری نشد؛ پلن و اسکیلها مرجعاند.
@@ -121,7 +121,16 @@ cmd //c "run AI Smart MT5.bat --status"  # انتظار exit 0 (همه running)
 **T4.3 — گزارش نهایی فارسی**
 - شامل: چه بسته شد (sync/مرورگر/Task Scheduler/اسکریپت رمز)، شاهد command→output برای هر بند، وضعیت زندهٔ نهایی (mode=paper، armed/disarmed، استراتژی فعال، last sync، open position، backup age، تعداد تست/build)، و محدودیتهای باقی (production restore، live order adapter، هر alert دادهٔ واقعی).
 
-## ۵. تست / اعتبارسنجی جمعبندی
+## ۵.۱ — وضعیت اجرای این پلن (بهروز)
+
+- **T0 baseline:** ابتدا 216 passed/1 failed بود؛ شکست فقط تست جدید `test_sync_window_recovery.py` بود (helpers با باگ + پیادهسازی نیمهکامل `ingest.py`). بعد از اصلاحها: **220 passed, 1 deselected**؛ ruff/compileall سبز؛ web build سبز و **15/15** تست؛ checker سبز.
+- **T1 (sync):** commit `148ccb4` (یک کندل لبهٔ شروع مجاز، حفرهٔ بزرگ رد میشود) و `1153583` (حداکثر یک کندل مفقود در وسط پذیرفته و لاگ میشود؛ ۲ و بیشتر رد میشود). sync واقعی: 16/16 `ok`؛ cycle آخر `ok` با یک paper fill (trade 2) و یک trade بستهشده؛ بدون live order.
+- **T2 (کاربر/مرورگر):** کاربر `admin` وجود داشت؛ رمز vault ۵ کاراکتری بود و `LoginRequest` همان را ۴۲۲ میکرد → اصلاح `min_length=8` در login (commit `ab1bdf3`) و تست ۴۰۱. ورود مرورگر هنوز ۴۰۱ است چون رمز vault بهروز نشده؛ این تنها گیت باقیماندهٔ T2.3 است.
+- **T3 (Task Scheduler):** registration با elevation موفق بود اما action با path داخل تک‌گیومه اجرا نمیشد (result 0xFFFFFF00 و سرویسها بماندند) → action با double-quoted path اصلاح شد؛ تست: stop → `Start-ScheduledTask` → API/worker/web بالا، `LastTaskResult 0`، `--status` 0.
+- **T4 (launcher/روزمره):** `--stop`/`--start`/`--status` سبز؛ `/health` و `/ready` 200؛ استک در حالت running رها شده (تصمیم استفادهٔ روزمره). suite/ruff/compile/build/web/checker نهایی سبز.
+- **باز / بسته:** بسته: sync، login کوتاه، prefix `/api`، Task Scheduler، اسکریپت رمز (commit `a970ab2`). باز: مرور احراز هویتشدهٔ ۱۱ route (نیاز vault بهروز)، production restore، adapter سفارش live.
+
+## ۶. تست / اعتبارسنجی جمعبندی
 
 - TDD برای T1.1/T1.2 (تست شکست → پیاده → سبز → suite کامل بدون pipe → commit). بقیه infra/ops: baseline + راستیآزمایی با exit code.
 - تستها hermetic (SQLite/FakeMT5)؛ integration واقعی جدا با نتیجهٔ صادقانه (pass یا محدودیت ثبتشده؛ سبز جعلی ممنوع).
@@ -139,11 +148,12 @@ cmd //c "run AI Smart MT5.bat --status"  # انتظار exit 0 (همه running)
 
 ## ۷. معیار پایان کار
 
-- [ ] baseline سبز ثبت شده؛ suite ≥ 216.
-- [ ] sync ۴ نماد × ۴ TF تازه (last_utc تازه) و alertهای sync مرتفع/توضیح داده شده.
-- [ ] کاربر اپ ساخته؛ login vault؛ مرور احراز هویتشدهٔ ۱۱ route با شاهد.
-- [ ] Task Scheduler ثبت/تأیید یا مسیر دستی مستند با دلیل.
-- [ ] `scripts/set_user_password.py` commit شده.
-- [ ] cycle launcher check/start/status/stop با exit code ثبت؛ وضعیت نهایی running یا stopped طبق تصمیم کاربر.
-- [ ] suite/ruff/compileall/build/test/checker نهایی سبز؛ `git status` خالی؛ plan/learning بهروز.
-- [ ] گزارش نهایی فارسی با شاهد و محدودیتها؛ هیچ live order / restore production / حذف gate رخ نداده.
+- [x] baseline سبز ثبت شده؛ suite 220 passed (1 deselected)؛ ruff/compile/build/web 15/15/checker سبز.
+- [x] sync ۴ نماد × ۴ TF تازه: 16/16 `ok`؛ یک کندل مفقود H1 پذیرفته/لاگ شده؛ حفرهٔ ۲+ کندل رد میشود.
+- [x] کاربر `admin` وجود دارد؛ رمز کوتاه در login ۴۰۱ (نه ۴۲۲)؛ اما مرور احراز هویتشدهٔ ۱۱ route **بسته است** تا رمز vault با رمز admin (≥۸) بهروز شود — از vault، نه رمز در chat.
+- [x] Task Scheduler ثبت/تأیید شد: stop → task start → همه سرویسها بالا، `LastTaskResult 0`.
+- [x] `scripts/set_user_password.py` commit شده (`a970ab2`).
+- [x] cycle launcher check/start/status/stop با exit code ثبت؛ استک running (تصمیم استفادهٔ روزمره).
+- [x] suite/ruff/compileall/build/test/checker نهایی سبز؛ `git status` تمیز؛ plan/learning/doc بهروز.
+- [ ] گزارش نهایی فارسی با شاهد و محدودیتها (این پاسخ/پلن)؛ مرور مرورگر احراز هویتشده به vault نیاز دارد.
+- [x] هیچ live order/restore production/حذف gate/test رخ نداده؛ demo/paper فقط با gate/تأیید.
