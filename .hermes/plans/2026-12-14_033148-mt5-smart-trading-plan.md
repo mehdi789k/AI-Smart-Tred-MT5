@@ -800,3 +800,13 @@ docs/{adr,runbook.md,architecture.md}
 - **Commit:** `fix: isolate sync tests and seed invalid-range symbol`
 
 **وضعیت اجرا:** completed. `test_sync_api.py` now isolates DB state per test and seeds EURUSD before the invalid-range case, so the test no longer depends on another test's side effects. All three sync tests pass individually and the full backend suite stays green (187 passed, 1 deselected). Web build and 9 smoke tests pass. Scope: test isolation only; no production changes or live trading.
+
+
+#### P10-T1 — تست اتصال واقعی API/contract smoke
+- **زمان:** ۱۵ دقیقه
+- **کار:** تست واقعی با SQLite/login که مسیرهای `/api/auth/me`، live approvals/kill-switch/attempts، scores/weights، symbols، backups، strategies و backtests را صدا می‌زند و شکل پاسخ‌ها را چک می‌کند (بدون mock فرانت).
+- **تست:** `test_api_contract_smoke.py` — 1 passed؛ full suite.
+- **اعتبارسنجی:** `pytest backend/tests/test_api_contract_smoke.py -q` → `1 passed`؛ build/smoke فرانت.
+- **Commit:** `test: add frontend API contract smoke`
+
+**وضعیت اجرا:** completed. `test_api_contract_smoke.py` exercises the real backend against an isolated SQLite DB with a logged-in user and verifies the response shapes the frontend smoke mocks rely on (empty lists/defaults for live, scoring, symbols, backups, strategies, backtests). Full backend suite: 188 passed, 1 deselected; web build and 9 smoke tests pass. Scope: API contract smoke only; no browser E2E, no production restore, and real MT5/Postgres integration remains unverified.
