@@ -677,6 +677,8 @@ docs/{adr,runbook.md,architecture.md}
 - **اعتبارسنجی:** `npm run build --prefix web`؛ `pytest backend/tests/test_risk_reset.py backend/tests/test_live_gate.py -q` pass.
 - **Commit:** `feat: add ML, scoring, risk, and live-approval dashboard views`
 
+**وضعیت اجرا:** completed. `/models` lists registered models and training runs and exposes a promote action (re-fetches after success); `/risk` lists strategies, loads `/api/risk/state`, and submits a manual reset only when reason/actor/equity are filled, showing the returned state/warning. The backend reset/approval paths already enforce reason/actor and the 60s/3-reset lock (422/423), and the form mirrors that client-side. 5 frontend smoke tests pass, including one asserting the reset button is disabled until reason and actor are entered. Scope: ML list/promote and risk reset UI only; scoring components, live-approval/gate read/control and kill-switch confirmation are not yet exposed (no dedicated read/control endpoints), and no live trading. Real MT5/Postgres integration remains not verified.
+
 #### P8-T5 — لاگها، بکاپ/رستور، تنظیمات
 - **زمان:** ۲۵ دقیقه
 - **کار:** viewer لاگ سیگنال/ترید/خطا با فیلتر/خروجی؛ صفحهٔ بکاپ/رستور با manifest/checksum و هشدار restore؛ صفحهٔ تنظیمات سراسری/نماد/زمان/زبان؛ همه از API.

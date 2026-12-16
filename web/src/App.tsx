@@ -10,7 +10,9 @@ import { Layout } from "./components/Layout";
 import { Loading } from "./components/ui";
 import Login from "./pages/Login";
 import Overview from "./pages/Overview";
+import Models from "./pages/Models";
 import Optimization from "./pages/Optimization";
+import Risk from "./pages/Risk";
 import Placeholder from "./pages/Placeholder";
 import Strategies from "./pages/Strategies";
 
@@ -33,24 +35,8 @@ export function AppRoutes() {
         <Route path="/overview" element={<Overview />} />
         <Route path="/strategies" element={<Strategies />} />
         <Route path="/optimization" element={<Optimization />} />
-        <Route
-          path="/models"
-          element={
-            <Placeholder
-              title="مدلها"
-              description="آموزش/ارزیابی مدلها و artifactها در فاز بعدی (P8-T4)."
-            />
-          }
-        />
-        <Route
-          path="/risk"
-          element={
-            <Placeholder
-              title="ریسک"
-              description="وضعیت ریسک، ریزش دستی و گیت زنده در فاز بعدی (P8-T4)."
-            />
-          }
-        />
+        <Route path="/models" element={<Models />} />
+        <Route path="/risk" element={<Risk />} />
         <Route
           path="/logs"
           element={
