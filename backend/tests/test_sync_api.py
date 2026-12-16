@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
 from app.api.routes.sync import get_db as sync_get_db
 from app.api.routes.sync import get_mt5_client as sync_get_mt5_client
 from app.main import app
@@ -36,6 +37,13 @@ def _override_mt5_client():
 
 app.dependency_overrides[sync_get_db] = _override_get_db
 app.dependency_overrides[sync_get_mt5_client] = _override_mt5_client
+
+
+@pytest.fixture(autouse=True)
+def _clean_db():
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    yield
 
 
 def _utc(hour: int, minute: int) -> datetime:
@@ -77,6 +85,10 @@ def test_sync_bars_and_data_status() -> None:
 
 
 def test_sync_invalid_range_records_error_status() -> None:
+    with TestingSessionLocal() as db:
+        db.add(Symbol(mt5_symbol="EURUSD", is_tradeable=True, is_whitelist=True))
+        db.commit()
+
     client = TestClient(app)
     response = client.post(
         "/api/sync/bars",

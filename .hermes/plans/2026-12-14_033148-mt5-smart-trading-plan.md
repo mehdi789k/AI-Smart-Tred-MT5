@@ -790,3 +790,13 @@ docs/{adr,runbook.md,architecture.md}
 - **Commit:** `fix: require auth for symbol and settings endpoints`
 
 **وضعیت اجرا:** completed. All `/api/symbols` CRUD and settings routes now require `current_user`; test fixtures override `get_db`/router keys, log in, and `test_symbol_settings.py` adds a 401 test (7 total). The whitelist suite was updated and passes. Full backend suite: 187 passed, 1 deselected; web build and 9 smoke tests pass. Scope: symbols/settings auth only; no live trading, and real MT5/Postgres integration remains unverified.
+
+
+#### P9-T11b — رفع جزئیات تست sync
+- **زمان:** ۱۰ دقیقه
+- **کار:** isolation با autouse drop/create و افزودن EURUSD در تست range نامعتبر؛ اجرای هر تست به‌تنهایی.
+- **تست:** سه تست sync جداگانه pass؛ full suite.
+- **اعتبارسنجی:** `pytest backend/tests/test_sync_api.py::test_sync_invalid_range_records_error_status -q` → `1 passed`؛ build/smoke.
+- **Commit:** `fix: isolate sync tests and seed invalid-range symbol`
+
+**وضعیت اجرا:** completed. `test_sync_api.py` now isolates DB state per test and seeds EURUSD before the invalid-range case, so the test no longer depends on another test's side effects. All three sync tests pass individually and the full backend suite stays green (187 passed, 1 deselected). Web build and 9 smoke tests pass. Scope: test isolation only; no production changes or live trading.
