@@ -3,8 +3,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from app.api.routes import ml as ml_router
+from app.core.db import get_db
 from app.main import app
 from app.models import Base, MlTrainingRun
+from app.services.auth import create_user
 from app.services.ml.train import (
     MAX_MODEL_BYTES,
     InsufficientTrainingDataError,
@@ -36,9 +38,6 @@ def _override_get_db():
         db.close()
 
 
-app.dependency_overrides[ml_router.get_db] = _override_get_db
-
-
 @pytest.fixture(autouse=True)
 def _clean_db():
     Base.metadata.drop_all(engine)
@@ -48,16 +47,33 @@ def _clean_db():
 
 @pytest.fixture()
 def client(_clean_db):
-    previous = app.dependency_overrides.get(ml_router.get_db)
+    previous_auth = app.dependency_overrides.get(get_db)
+    previous_ml = app.dependency_overrides.get(ml_router.get_db)
+    app.dependency_overrides[get_db] = _override_get_db
     app.dependency_overrides[ml_router.get_db] = _override_get_db
     try:
         with TestClient(app) as test_client:
+            db = TestingSessionLocal()
+            try:
+                create_user(db, username="desk", password="correct horse")
+            finally:
+                db.close()
+            login = test_client.post(
+                "/api/auth/login",
+                json={"username": "desk", "password": "correct horse"},
+            )
+            assert login.status_code == 200
+            test_client.headers["Authorization"] = f"Bearer {login.json()['token']}"
             yield test_client
     finally:
-        if previous is None:
+        if previous_auth is None:
+            app.dependency_overrides.pop(get_db, None)
+        else:
+            app.dependency_overrides[get_db] = previous_auth
+        if previous_ml is None:
             app.dependency_overrides.pop(ml_router.get_db, None)
         else:
-            app.dependency_overrides[ml_router.get_db] = previous
+            app.dependency_overrides[ml_router.get_db] = previous_ml
 
 
 def _bars(n_rows: int = 300) -> list[dict[str, float]]:
