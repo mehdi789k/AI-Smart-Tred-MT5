@@ -710,3 +710,13 @@ docs/{adr,runbook.md,architecture.md}
 - **Commit:** `feat: add live approval and kill-switch admin UI`
 
 **وضعیت اجرا:** completed. `backend/app/api/routes/live.py` adds `GET /api/live/approvals`, `POST /api/live/approvals/{id}/revoke` (404 unknown, reason/actor required), `GET/POST /api/live/kill-switch` (422 without reason/actor), and `GET /api/live/attempts`; `get_kill_switch` was added to reconcile.py. `test_live_admin_api.py` (3 tests) covers listing/revoking bindings, kill-switch enable/disable with validation, and newest-first attempts. The `/live` page shows approvals with revoke (confirmation), kill-switch state and a reason/actor form (confirmation), and recent attempts; 8 frontend smoke tests pass. Scope: administration/audit only — no new broker submissions, no live trading, and real MT5/Postgres integration remains unverified.
+
+
+#### P9-T3 — صفحهٔ امتیاز (scoring)
+- **زمان:** ۲۰ دقیقه
+- **کار:** list اسنپ‌شات‌ها با امتیاز استراتژی/ML/جمع و اجزای شفاف، وزن‌ها و آخرین تغییر، فرم ساخت اسنپ‌شات با متریک‌ها و ارجاعات اختیاری.
+- **تست:** `test_scoring_api.py` — ساخت/لیست/وزن‌ها؛ smoke UI با mocked data.
+- **اعتبارسنجی:** `pytest backend/tests/test_scoring_api.py -q` → `1 passed`؛ build/smoke.
+- **Commit:** `feat: add scoring dashboard page`
+
+**وضعیت اجرا:** completed. `test_scoring_api.py` (1 test) creates a snapshot through `POST /api/scores`, verifies `score_total` and components, lists it, and loads default weights. Frontend `/scoring` shows weights/flat components and last change, a metrics form (strategy + ML, optional IDs), and a table of recent snapshots with transparent components; 9 frontend smoke tests pass. Scope: scoring read/create UI; weight-change form and real ML/strategy runs are not wired, and no live trading.

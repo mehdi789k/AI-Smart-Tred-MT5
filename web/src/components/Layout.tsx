@@ -10,6 +10,7 @@ const links = [
   { to: "/logs", label: "لاگها" },
   { to: "/backups", label: "بکاپ" },
   { to: "/live", label: "گیت زنده" },
+  { to: "/scoring", label: "امتیاز" },
   { to: "/settings", label: "تنظیمات" },
 ];
 

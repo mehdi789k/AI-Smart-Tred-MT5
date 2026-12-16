@@ -80,6 +80,28 @@ const apiFetch = vi.hoisted(() =>
         contract_size: 100,
       };
     }
+    if (path.startsWith("/api/scores?")) {
+      return [
+        {
+          id: 1,
+          symbol: "EURUSD",
+          timeframe: "M1",
+          strategy_score: 0.6,
+          ml_score: 0.7,
+          score_total: 0.65,
+          components: { strategy: 0.6, ml: 0.7 },
+          created_at: "2026-12-16T10:00:00+00:00",
+        },
+      ];
+    }
+    if (path === "/api/scores/weights") {
+      return {
+        strategy_total: 1,
+        ml_total: 1,
+        flat_weights: { strategy: 0.6, ml: 0.4 },
+        last_change: { reason: "initial" },
+      };
+    }
     if (path === "/api/live/approvals") {
       return [
         {
@@ -308,6 +330,13 @@ describe("dashboard smoke", () => {
     renderApp("/live");
     expect(await screen.findByRole("heading", { name: "گیت زنده" })).toBeInTheDocument();
     expect((await screen.findAllByText("ACC-1")).length).toBeGreaterThan(0);
+  });
+
+  it("shows scoring snapshots and weights", async () => {
+    setToken("existing-token");
+    renderApp("/scoring");
+    expect(await screen.findByRole("heading", { name: "امتیاز" })).toBeInTheDocument();
+    expect(await screen.findByText("EURUSD")).toBeInTheDocument();
   });
 
   it("filters positions and orders by symbol", async () => {
