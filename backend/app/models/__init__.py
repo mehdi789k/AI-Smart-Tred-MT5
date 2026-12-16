@@ -1,3 +1,4 @@
+from app.models.auth import AuthToken, User
 from app.models.backtest import BacktestEquityPoint, BacktestRun, BacktestTrade
 from app.models.bar import Bar, DataSyncState
 from app.models.base import Base
@@ -14,6 +15,8 @@ from app.models.symbol import Symbol, SymbolSettings
 
 __all__ = [
     "Base",
+    "User",
+    "AuthToken",
     "Bar",
     "BacktestEquityPoint",
     "BacktestRun",

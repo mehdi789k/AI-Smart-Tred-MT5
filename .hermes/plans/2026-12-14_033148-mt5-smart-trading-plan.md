@@ -688,3 +688,15 @@ docs/{adr,runbook.md,architecture.md}
 
 **وضعیت اجرا:** completed. `backend/app/services/backup.py` creates SQLite backups with a per-backup manifest and SHA-256, lists them, and restores only to a staging path (checksum verified, production target blocked). `POST /api/backup`, `GET /api/backups`, and `POST /api/restore` (staging only, 403 in production, 404 unknown backup, 422 checksum/not-SQLite) are exposed; `test_backup_api.py` (3 tests) covers create/list/staging restore, production blocking, and unknown backups. `/backups` page lists backups, creates one, restores the selected backup to staging with a confirmation, and shows the staging path/checksum/warning. 7 frontend smoke tests pass. Scope: staging-only SQLite backup/restore; no production restore, no real Postgres/MT5 integration, and backup of non-SQLite databases returns 422.
 
+
+
+### فاز ۹ — احراز هویت بکند
+
+#### P9-T1 — احراز هویت بکند با توکن Bearer
+- **زمان:** ۲۰ دقیقه
+- **کار:** جدول users/auth_tokens؛ هش PBKDF2 برای رمز؛ توکن ناادنی با انقضا و هش در DB؛ login/me/logout؛ رد کاربر ناموجود/رمز نادرست/توکن نامعتبر و توکن خورده‌شده؛ بدون رمز پیش‌فرض در کد.
+- **تست:** `test_auth_api.py` — login/me/logout، رمز نادرست، توکن نامعتبر/خورده‌شده، سیاست رمز و تکرار کاربری.
+- **اعتبارسنجی:** `pytest backend/tests/test_auth_api.py -q` → `3 passed`؛ ریکنوکشن کامل.
+- **Commit:** `feat: add backend bearer auth with hashed passwords and tokens`
+
+**وضعیت اجرا:** completed. migration 0016 adds `users` (unique username, PBKDF2 hash, role, active) and `auth_tokens` (unique SHA-256 token hash, expiry, revoked_at). `backend/app/services/auth.py` implements PBKDF2-HMAC-SHA256 (260k iterations, per-password salt), opaque 32-byte tokens stored only hashed with a 24h TTL, `create_user` (username/password policy, duplicate rejection), `authenticate`, `issue_token`, `get_user_for_token` (naive/aware UTC normalization for SQLite), and `revoke_token`. `backend/app/api/routes/auth.py` exposes `POST /api/auth/login`, `GET /api/auth/me`, and `POST /api/auth/logout`; invalid credentials/missing/revoked/expired tokens return 401. `test_auth_api.py` (3 tests) covers login → me → logout revocation, bad credentials/missing/invalid tokens, and password/duplicate policy. No default credentials or secrets are in code; the frontend now has real `/api/auth/login` and `/api/auth/me` endpoints to use instead of mocks. Scope: bearer auth for the paper dashboard; no live trading, no production restore, no real MT5/Postgres integration.

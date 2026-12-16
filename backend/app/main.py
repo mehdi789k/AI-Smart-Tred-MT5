@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
+from app.api.routes.auth import router as auth_router
 from app.api.routes.backtests import router as backtests_router
 from app.api.routes.backup import router as backup_router
 from app.api.routes.dashboard import router as dashboard_router
@@ -23,6 +24,7 @@ app.include_router(ml_router)
 app.include_router(optimizer_router)
 app.include_router(backtests_router)
 app.include_router(backup_router)
+app.include_router(auth_router)
 app.include_router(dashboard_router)
 app.include_router(scoring_router)
 app.include_router(risk_router)
