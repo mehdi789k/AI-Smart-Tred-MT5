@@ -760,3 +760,13 @@ docs/{adr,runbook.md,architecture.md}
 - **Commit:** `fix: require auth for scoring endpoints`
 
 **وضعیت اجرا:** completed. All `/api/scores` create/list/weights routes now require `current_user`; the fixture overrides both `get_db` and `get_scoring_db` with an isolated SQLite engine, logs in, and adds a 401 test (2 total). Full backend suite: 184 passed, 1 deselected; web build and 9 smoke tests pass. Scope: scoring auth only; no live trading, and real MT5/Postgres integration remains unverified.
+
+
+#### P9-T8 — احراز هویت برای مدل/تدریب ML
+- **زمان:** ۱۵ دقیقه
+- **کار:** current_user روی register/promote/list models، create/get/list training runs؛ تست 401 و تست‌های قبلی با توکن.
+- **تست:** `test_ml_model_registry.py` — یک تست 401، هفت تست قبلی (8 passed).
+- **اعتبارسنجی:** `pytest backend/tests/test_ml_model_registry.py -q` → `8 passed`؛ build/smoke.
+- **Commit:** `fix: require auth for ML model/training endpoints`
+
+**وضعیت اجرا:** completed. All ML model registration/promotion and training-run endpoints now require `current_user`; the fixture overrides `get_db` and `ml_router.get_db`, logs in, and a new 401 test covers list models/runs (8 total). Full backend suite: 185 passed, 1 deselected; web build and 9 smoke tests pass. Scope: ML auth only; no live trading, and real MT5/Postgres integration remains unverified.

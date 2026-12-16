@@ -7,7 +7,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.api.routes.auth import current_user
 from app.core.db import get_db
+from app.models import User
 from app.models.ml import MlModel, MlTrainingRun
 from app.services.ml.registry import (
     FeatureSchemaMismatchError,
@@ -82,7 +84,11 @@ class ModelResponse(BaseModel):
 
 
 @router.post("/ml/models", response_model=ModelResponse, status_code=201)
-def register_model(payload: ModelRegisterRequest, db: DbSession) -> ModelResponse:
+def register_model(
+    user: Annotated[User, Depends(current_user)],
+    payload: ModelRegisterRequest,
+    db: DbSession,
+) -> ModelResponse:
     run = db.get(MlTrainingRun, payload.run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="training run not found")
@@ -94,7 +100,11 @@ def register_model(payload: ModelRegisterRequest, db: DbSession) -> ModelRespons
 
 
 @router.post("/ml/models/{model_id}/promote", response_model=ModelResponse)
-def promote(model_id: int, db: DbSession) -> ModelResponse:
+def promote(
+    user: Annotated[User, Depends(current_user)],
+    model_id: int,
+    db: DbSession,
+) -> ModelResponse:
     try:
         model = promote_model(db, model_id)
     except ModelNotFoundError as exc:
@@ -106,6 +116,7 @@ def promote(model_id: int, db: DbSession) -> ModelResponse:
 
 @router.get("/ml/models", response_model=list[ModelResponse])
 def list_models_endpoint(
+    user: Annotated[User, Depends(current_user)],
     db: DbSession,
     symbol: str | None = None,
     timeframe: str | None = None,
@@ -143,7 +154,11 @@ def _model_response(model: MlModel) -> ModelResponse:
     response_model=TrainingRunResponse,
     status_code=201,
 )
-def create_training_run(payload: TrainingRunRequest, db: DbSession) -> TrainingRunResponse:
+def create_training_run(
+    user: Annotated[User, Depends(current_user)],
+    payload: TrainingRunRequest,
+    db: DbSession,
+) -> TrainingRunResponse:
     bars = [bar.model_dump() for bar in payload.bars]
     try:
         run, _artifact = train_and_persist(
@@ -178,7 +193,11 @@ def create_training_run(payload: TrainingRunRequest, db: DbSession) -> TrainingR
 
 
 @router.get("/ml/training/runs/{run_id}", response_model=TrainingRunResponse)
-def get_training_run(run_id: int, db: DbSession) -> TrainingRunResponse:
+def get_training_run(
+    user: Annotated[User, Depends(current_user)],
+    run_id: int,
+    db: DbSession,
+) -> TrainingRunResponse:
     run = db.get(MlTrainingRun, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="training run not found")
@@ -196,7 +215,10 @@ def get_training_run(run_id: int, db: DbSession) -> TrainingRunResponse:
 
 
 @router.get("/ml/training/runs", response_model=list[TrainingRunResponse])
-def list_training_runs(db: DbSession) -> list[TrainingRunResponse]:
+def list_training_runs(
+    user: Annotated[User, Depends(current_user)],
+    db: DbSession,
+) -> list[TrainingRunResponse]:
     runs = db.query(MlTrainingRun).order_by(MlTrainingRun.id).all()
     return [
         TrainingRunResponse(
