@@ -730,3 +730,13 @@ docs/{adr,runbook.md,architecture.md}
 - **Commit:** `feat: add scoring weights change form`
 
 **وضعیت اجرا:** completed. `/scoring` now has a weights form (strategy/ML totals + reason) that posts to `POST /api/scores/weights` using the current component shares, then reloads the settings; the API test updates weights to 0.6/0.4, verifies the stored last-change reason and re-read totals. 1 backend scoring test passes and 9 frontend smoke tests pass. Scope: scoring weights only; no live trading, and real MT5/Postgres integration remains unverified.
+
+
+#### P9-T5 — احراز هویت برای endpointهای مدیریت زنده
+- **زمان:** ۱۰ دقیقه
+- **کار:** اعمال current_user روی list/revoke approvals، kill-switch، و attempts؛ تست 401 بدون توکن و 200 با توکن.
+- **تست:** `test_live_admin_api.py` — یک تست 401، سه تست قبلی با توکن ورود.
+- **اعتبارسنجی:** `pytest backend/tests/test_live_admin_api.py -q` → `4 passed`؛ build/smoke.
+- **Commit:** `fix: require auth for live admin endpoints`
+
+**وضعیت اجرا:** completed. All `/api/live/approvals`, `/revoke`, `/kill-switch`, and `/attempts` routes now require `current_user`; a new test asserts 401 without a bearer token and the existing three tests log in and pass with it (4 total). Full backend suite: 182 passed, 1 deselected; web build and 9 smoke tests pass. Scope: live admin auth only; no live trading, and real MT5/Postgres integration remains unverified.

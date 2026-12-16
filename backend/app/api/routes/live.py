@@ -8,9 +8,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.routes.auth import current_user
 from app.core.db import get_db
 from app.execution.reconcile import get_kill_switch, set_kill_switch
-from app.models import LiveApproval, LiveOrderAttempt
+from app.models import LiveApproval, LiveOrderAttempt, User
 from app.schemas.live import (
     KillSwitchRequest,
     KillSwitchStateOut,
@@ -39,9 +40,10 @@ def _approval_out(approval: LiveApproval) -> LiveApprovalOut:
 
 @router.get("/approvals", response_model=list[LiveApprovalOut])
 def list_approvals(
-    limit: int = Query(default=100, ge=1, le=500),
+    user: Annotated[User, Depends(current_user)],
     *,
     db: DbSession,
+    limit: int = Query(default=100, ge=1, le=500),
 ) -> list[LiveApprovalOut]:
     approvals = db.scalars(
         select(LiveApproval).order_by(LiveApproval.id.desc()).limit(limit)
@@ -53,6 +55,7 @@ def list_approvals(
 def revoke(
     approval_id: int,
     payload: RevokeRequest,
+    user: Annotated[User, Depends(current_user)],
     *,
     db: DbSession,
 ) -> LiveApprovalOut:
@@ -68,7 +71,10 @@ def revoke(
 
 
 @router.get("/kill-switch", response_model=KillSwitchStateOut)
-def get_kill_switch_state(db: DbSession) -> KillSwitchStateOut:
+def get_kill_switch_state(
+    user: Annotated[User, Depends(current_user)],
+    db: DbSession,
+) -> KillSwitchStateOut:
     state = get_kill_switch(db)
     return KillSwitchStateOut(
         active=state.active,
@@ -79,7 +85,11 @@ def get_kill_switch_state(db: DbSession) -> KillSwitchStateOut:
 
 
 @router.post("/kill-switch", response_model=KillSwitchStateOut)
-def update_kill_switch(payload: KillSwitchRequest, db: DbSession) -> KillSwitchStateOut:
+def update_kill_switch(
+    payload: KillSwitchRequest,
+    user: Annotated[User, Depends(current_user)],
+    db: DbSession,
+) -> KillSwitchStateOut:
     state = set_kill_switch(
         db,
         active=payload.active,
@@ -96,9 +106,10 @@ def update_kill_switch(payload: KillSwitchRequest, db: DbSession) -> KillSwitchS
 
 @router.get("/attempts", response_model=list[LiveAttemptOut])
 def list_attempts(
-    limit: int = Query(default=50, ge=1, le=500),
+    user: Annotated[User, Depends(current_user)],
     *,
     db: DbSession,
+    limit: int = Query(default=50, ge=1, le=500),
 ) -> list[LiveAttemptOut]:
     attempts = db.scalars(
         select(LiveOrderAttempt).order_by(LiveOrderAttempt.id.desc()).limit(limit)

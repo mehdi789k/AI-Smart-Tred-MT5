@@ -11,6 +11,7 @@ from app.models import (
     LiveApproval,
     LiveOrderAttempt,
 )
+from app.services.auth import create_user
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -84,12 +85,34 @@ def client():
     app.dependency_overrides[get_db] = _override_get_db
     try:
         with TestClient(app) as test_client:
+            db = TestingSessionLocal()
+            try:
+                create_user(db, username="desk", password="correct horse")
+            finally:
+                db.close()
+            login = test_client.post(
+                "/api/auth/login",
+                json={"username": "desk", "password": "correct horse"},
+            )
+            assert login.status_code == 200
+            test_client.headers["Authorization"] = f"Bearer {login.json()['token']}"
             yield test_client
     finally:
         if previous is None:
             app.dependency_overrides.pop(get_db, None)
         else:
             app.dependency_overrides[get_db] = previous
+
+
+def test_live_admin_requires_auth(client: TestClient) -> None:
+    client.headers.pop("Authorization")
+    assert client.get("/api/live/approvals").status_code == 401
+    assert client.get("/api/live/kill-switch").status_code == 401
+    assert client.get("/api/live/attempts").status_code == 401
+    assert client.post(
+        "/api/live/kill-switch",
+        json={"active": True, "reason": "x", "actor": "y"},
+    ).status_code == 401
 
 
 def test_list_revoke_approvals(client: TestClient) -> None:
