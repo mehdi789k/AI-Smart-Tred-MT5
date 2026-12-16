@@ -6,11 +6,11 @@
 
 ## ۱. وضعیت فعلی/چکلیست آنی
 
-- حالت: paper-only؛ live approval خاموش/غیرفعال؛ استراتژیهای فعال: هیچ (تا P2/P7).
+- حالت: paper-only؛ live approval خاموش/غیرفعال؛ استراتژی فعال: SMA 20/50 H1 روی XAUUSD_l (long-only، ۰.۲۵٪ ریسک، حداکثر ۲ پوزیشن)؛ نماد/تایمفریم از بروکر/داده تأیید شود.
 - API: `/health` → 200؛ `/ready` → 503 با پیش‌فرض DB بدون اعتبار؛ 200 با SQLite موقت (smoke). `/api/symbols`، `/api/strategies`، `/api/meta`، `/api/backtests`، `POST /api/sync/bars`، `GET /api/data/status` فعال‌اند (adapter پیش‌فرض FakeMT5).
-- تست فعلی: 171 تست Python واحد (health/migration/fake/whitelist/time/ingest bounds/upsert/sync/backtest no-lookahead/backtest costs/strategies/strategy API/code API/custom security/ML no-leakage/ML train/ML registry/ML scheduler/ML decision provenance/ML value/scoring/scoring persistence/scoring separation/risk sizing/risk reset/symbol settings/paper execution/live gate/reconciliation/e2e paper/dashboard API/export/backtest delete/optimizer/risk gates/execution gate) + 9 تست فرانت smoke (login→overview، overview با توکن، فیلتر نماد + نمودارها، فرم بهینه‌سازی، اعتبارسنجی ریزش، صفحات تنظیمات/لاگ)؛ integration MT5/واقعی: not verified.
-- آخرین sync: ندارد (پس از ساخت API؛ اجرای دستی با FakeMT5 در تست است). پوزیشن باز: ندارد. بکاپ: ندارد (P9).
-- داده/دیتابیس: `.env` ساخته نشده؛ `DATABASE_URL` پیش‌فرض با `CHANGE_ME` است.
+- تست فعلی: 205 تست Python واحد (health/migration/fake/whitelist/time/ingest bounds/upsert/sync/backtest no-lookahead/backtest costs/strategies/strategy API/code API/custom security/ML no-leakage/ML train/ML registry/ML scheduler/ML decision provenance/ML value/scoring/scoring persistence/scoring separation/risk sizing/risk reset/symbol settings/paper execution/live gate/reconciliation/e2e paper/runtime paper/dashboard API/export/backtest delete/optimizer/risk gates/execution gate) + 12 تست فرانت smoke (login→overview، overview با توکن، فیلتر نماد + نمودارها، فرم بهینه‌سازی، اعتبارسنجی ریزش، صفحات تنظیمات/لاگ)؛ integration MT5/واقعی: not verified.
+- آخرین sync: worker real cycle با `sync_failed` (شکاف پنجرهٔ ۳ روزهٔ MT5 H1) و یک paper buy؛ پوزیشن باز: یک paper buy روی XAUUSD_l/H1 (paper)؛ بکاپ: ندارد (T4.1 pending).
+- داده/دیتابیس: `.env` ساخته/پر شده (git-ignored)؛ `DATABASE_URL`/MT5 از محیط‌کاربر.
 
 ## ۲. پیشنیازها
 
@@ -64,6 +64,11 @@ netstat -ano | findstr :8000
 ```
 
 - اگر پورت اشغال شد: PID را از `netstat`/Task Manager پیدا و توقف کن؛ `winerror 10048` یعنی پورت مبهم/اشغال است.
+- Health فقط API را نشان میدهد؛ scheduler/worker را جدا بررسی کن (log/last_run/cycle events).
+
+### ۴.۱ فایل اجرایی/خودکار (ویندوز)
+
+`run AI Smart MT5.bat` منوی نصب/آپدیت، بررسی/عیب‌یابی، شروع API+worker paper+web، توقف کامل و راهنما دارد؛ flags `--install/--check/--start/--stop/--guide/--help`. `--check` exit 0/2، `--start` 0/3، `--stop` 0/4؛ لاگ‌ها `logs/bat.log` و `logs/runtime.log` و خروجی سرویس‌ها در `logs/*.out/.err`. `--start` double-start/تکراری worker را مدیریت می‌کند و `/ready` صبر می‌کند؛ `--stop` پورت/worker را می‌بندد و task logon را end/delete می‌کند. `--install` venv/pip/npm/build/alembic را idempotent اجرا می‌کند و task logon را ثبت می‌کند؛ ثبت Task Scheduler بدون elevation `Access is denied` می‌دهد (نیاز elevated یا `schtasks`؛ install همچنان exit 0). جزئیات/محدودیت‌ها: `docs/RUN_WINDOWS.md`. stop force-kill است؛ cycleها commit‌شده‌اند؛ داده/بکاپ دست نخورد.
 - Health فقط API را نشان میدهد؛ scheduler/worker را جدا بررسی کن (log/last_run/cycle events).
 
 ## ۵. Health/Ready
@@ -145,10 +150,9 @@ curl "http://127.0.0.1:8000/api/data/status?symbol=EURUSD&timeframe=M1"
 - دستورها/مسیرها با محیط واقعی (Python/DB/MT5/port) تطبیق داده شود؛ تاریخ/نسخه/اختیارها تصریح.
 - قبل از live: go-live checklist (paper مدت/OOS/ریسک/بکاپ/restore/لاگ/approval)؛ ناکافی => paper/disabled.
 
-## ۱۳. وضعیت نهایی (۲۰۲۶-12-16)
+## ۱۳. وضعیت نهایی (۲۰۲۶-۱۲-۱۶)
 
-- Backend: **188 passed، 1 deselected**؛ `ruff`/`compileall` سبز.
-- Frontend: build سبز؛ **9/9 smoke** سبز.
-- پلن P0-P10 بسته شد؛ P9-T11b و P10-T1 ثبت شدند. P9-T11 revert شده است.
-- ناتمام خارج از پلن: E2E مرورگر، integration واقعی MT5/Postgres، restore production، auth strategies/backtests.
-- هیچ ترید زنده/restore تولیدی انجام نشده؛ همهٔ تست‌ها hermetic/FakeMT5 هستند.
+- Backend: **205 passed**؛ `ruff`/`compileall` سبز؛ web build سبز و **12/12** smoke سبز؛ `check_hermes_project.py` سبز (lesson status اصلاح شد).
+- پلن P0-P10 بسته شد؛ hardening T3.5 (worker paper + 0017 lock + 5 تست)، T3.6/T6 (bat/helper، start/check/stop/guide، install) انجام شد. اجرای واقعی worker یک paper buy ثبت کرد و cycle دوم با `position_open` skip شد؛ sync با شکاف پنجرهٔ H1 هشدار داد و worker از DB جلو رفت.
+- ناتمام: T4.1 backup/restore PostgreSQL، T4.2 پایش/هشدار، T5.1/T5.2 E2E مرورگر/گزارش نهایی، integration واقعی MT5/Postgres، restore production، ثبت Task Scheduler با elevation (در شل غیرمجاز access denied). live order/restore production انجام نشده.
+- هیچ ترید زنده/restore تولیدی/تغییر داده در install انجام نشده؛ تست‌ها hermetic/FakeMT5؛ bat `--check/--start/--stop/--guide` exit 0 (سرویس‌های ایستا WARN) و `--install` exit 0 با هشدار task registration.

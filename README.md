@@ -2,7 +2,7 @@
 
 پلتفرمی برای جمعآوری دادهٔ انتخابی کاربر از MetaTrader 5، بکتست/بهینهسازی/یادگیری ماشین، امتیازدهی، مدیریت سرمایه و (در آینده) اجرای paper/live با کنترل ریسک و گیتهای تأیید.
 
-**وضعیت فعلی:** بنیان P0. هیچ کد ترید/اجرای زنده‌ای وجود ندارد. پیشفرض امن **paper-only** است؛ ترید زنده فقط با تأیید صریح/حساب/سیاست/مود و گیتهای مسیر سفارش.
+**وضعیت فعلی:** بنیان + paper runtime worker (T3.5) + Windows launcher (T6). اجرای زنده سفارش وجود ندارد؛ پیش‌فرض paper-only. Backend: 205 passed؛ Frontend: 12 passed (2026-12-16)؛ برای block وضعیت/آخرین sync/پوزیشن/بکاپ در `docs/runbook.md` ببین. live trading و restore production فعال نیست.
 
 ## شروع سریع (مقطع P0)
 
@@ -34,6 +34,10 @@
    ```
 
 > Docker در میزبان فعلی در دسترس نیست (daemon فعال نیست). PostgreSQL محلی روی `localhost:5432` در دسترس است. اگر Docker را ترجیح میدهی، daemon را روشن کن و سرویس PostgreSQL را با همان `DATABASE_URL` وصل کن.
+
+## فایل اجرایی ویندوز
+
+`run AI Smart MT5.bat` منوی نصب/آپدیت، بررسی/عیب‌یابی، شروع API+worker paper+web، توقف کامل و راهنما دارد. flags: `--install`, `--check`, `--start`, `--stop`, `--guide`, `--help`. برای جزئیات/exit codes/logs/Task Scheduler/محدودیت‌ها به `docs/RUN_WINDOWS.md` مراجعه کنید. ثبت Task Scheduler با elevation انجام می‌شود؛ در شل غیرمجاز install exit 0 است ولی ثبت task با `Access is denied` هشدار می‌دهد. پیش‌فرض paper-only است و live order نفرستده می‌شود.
 
 ## ساختار
 

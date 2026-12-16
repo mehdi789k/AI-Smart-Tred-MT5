@@ -7,7 +7,7 @@
 - root_cause: not_applicable
 - lesson: Logs/settings can reuse existing read endpoints (`/api/backtests`, `/api/orders`, `/api/symbols`, `/api/symbols/{symbol}/settings`) without new backend work. Backup/restore still needs dedicated API routes/UI (manifest/checksum/restore warning) — do not claim it done. Keep language selection in localStorage for now; a global settings API is still pending.
 - action: add backup/restore API/UI (staging only, no production restore) and final verification. No live trading.
-- status: partial
+- status: pending
 - review: self/2026-12-14
 
 ## جزئیات
