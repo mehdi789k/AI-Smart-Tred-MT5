@@ -68,7 +68,7 @@
 - **0.2** یکپارچهسازی مالک ترمینال: `--stop`، سپس `--start` یک worker؛ تأیید `workers: 1` و `--status` all running. تکمیل شد: start → 0، status `[OK] ... (1 owner, 1 child)` → 0، duplicate root → status/start 3، second `--once` → 3، stop → 0/status 3؛ migration 0021 با backup و head؛ `--check` stopped/running 0 (terminal missing WARN). integration live باز است.
 - **0.3** تأیید حساب دمو و حالت netting/hedging و filling modes با `MT5Real.account_info`/`symbol_info`؛ لاگ login/server/balance/position mode. اگر سرور دمو نیست یا account مطابق approval نیست، متوقف.
 - **0.4** config guards: پیشفرض `PAPER_ONLY=true`/live غیرفعال؛ برای worker live فقط `LIVE_DEMO=true` + `LIVE_APPROVAL_ENABLED=true` + approval active. `LIVE_DEMO`/`.env.example`/`Settings`/gate اعمال شده؛ `--shadow`/LIVE_SHADOW حالت مشاهده را بدون send باز میکند. تست: ترکیبهای نادر رد شوند و shadow اجازهٔ observation بدهد. **تکمیل شد:** gate/worker/`.env.example`/تست shadow سبز.
-- **0.5** تعریف سقفهای اولیه پیشنهادی (ثبت در config/ADR): حجم ثابت کوچک (مثلاً 0.01)، حداکثر ۱ پوزیشن به ازای هر نماد/کل، سقف زیان روزانه (مثلاً ۱٪ equity)، حداکثر حجم کلی. مقادیر نهایی با کاربر تأیید شود.
+- **0.5** تعریف سقفهای اولیه پیشنهادی (ثبت در config/ADR): حجم ثابت کوچک (مثلاً ۰.۰۱)، حداکثر ۱ پوزیشن به ازای هر نماد/کل، سقف زیان روزانه (مثلاً ۱٪ equity)، حداکثر حجم کلی. مقادیر نهایی با کاربر تأیید شود. **پیشفرض/محدودیت در config شد:** `live_max_volume=0.01`، `live_max_open_positions=1`، `live_max_daily_loss_pct=1.0`؛ تأیید نهایی با کاربر/ops باقی است.
 
 ### فاز ۱ — adapter واقعی (حدود ۱–۲ ساعت)
 
@@ -131,13 +131,13 @@
 - **7.1 Shadow:** live worker با `shadow=true` فقط signal/order موردنظر را log کند و send نکند؛ N چرخه/۲۴ ساعت؛ مقایسه با paper؛ شاهد: هیچ order بروکر/DB live تغییری نکرده. **shadow mode پیادهسازی/تست شد:** `Settings.live_shadow`/`.env.example`/CLI `--shadow`، gate اختصاصی `shadow_mode`، حذف resolution/exits در shadow و لاگ `shadow_order_planned`؛ ۲ تست `test_runtime_live.py` (بدون send/check/ledger و gate) سبز؛ full suite/ruff/compile سبز. با این حال ۲۴ ساعت مشاهده/مقایسهٔ paper و اجرای واقعی shadow دستی/مانوال است؛ ۷.۲+ باز.
 - **7.2 یک سفارش دستی:** حجم کوچک (مثلاً 0.01) با تأیید صریح؛ `order_check`/send؛ شاهد ticket/position/SL/TP در MT5 و رکورد live/trade در DB؛ سپس manual close و تأیید flat. اگر mismatch، توقف و تحقیق.
 - **7.3 خودکار کوچک:** فقط یک نماد/TF، حجم ثابت کوچک، حداکثر ۱ پوزیشن، سقف زیان روزانه؛ اجرا و پایش؛ تست kill switch/revoke.
-- **7.4 drills:** reject حجم نامعتبر، timeout/unknown (شبیهسازی)، revoke approval، kill switch؛ بررسی نبود send تکراری و بستن/flat در صورت نیاز.
+- **7.4 drills:** reject حجم نامعتبر، timeout/unknown (شبیهسازی)، revoke approval، kill switch؛ بررسی نبود send تکراری و بستن/flat در صورت نیاز. **پوشش تستی:** `test_live_execution` (duplicate/timeout/invalid volume/partial)، `test_approval_cli` revoke، `test_execution_gate`/runtime kill، و `test_live_exit_closes_trade_and_order` (fake broker close/order closed) سبز؛ close/flat واقعی با ترمینال/دمو integration/دستی باقی است.
 - **7.5 acceptance:** همهٔ معیارها؛ گسترش فقط بعد از تأیید؛ اگر شک، برگشت به shadow/paper.
 
 ### فاز ۸ — مستندات/commit (۳۰ دقیقه)
 
-- **8.1** ADR/runbook/rollback/approval checklist؛ plan/lesson بهروز؛ commit جدا برای adapter/execution/worker/config/docs.
-- **8.2** `git status` تمیز، suite/ruff/build سبز، و یادداشت اینکه live demo فقط با approval فعال و سقفها اجرا میشود.
+- **8.1** ADR/runbook/rollback/approval checklist؛ plan/lesson بهروز؛ commit جدا برای adapter/execution/worker/config/docs. ADR/rollback/approval: `docs/live-rollout-and-rollback.md` اضافه شد؛ plan/lesson/runbook بهروز میشد؛ commit.
+- **8.2** `git status` تمیز، suite/ruff/build سبز، و یادداشت اینکه live demo فقط با approval فعال و سقفها اجرا میشود. پس از commit/تستها شاهد ثبت میشود.
 
 ## ۵) دستورات تأیید (model commands)
 
