@@ -168,6 +168,53 @@ def test_send_requires_exact_confirmation(capsys) -> None:
     assert _counts(SessionLocal) == counts
 
 
+def test_kill_switch_blocks_send_without_broker_call(monkeypatch, capsys) -> None:
+    SessionLocal, broker, approval_id, counts = _setup()
+
+    class _Client:
+        def __init__(self, inner):
+            self.inner = inner
+
+        def initialize(self) -> bool:
+            return True
+
+        def __getattr__(self, name):
+            return getattr(self.inner, name)
+
+    monkeypatch.setattr(send_live_demo, "MT5Live", lambda: _Client(broker))
+    from app.execution.reconcile import set_kill_switch
+
+    with SessionLocal() as db:
+        set_kill_switch(db, active=True, reason="test halt", actor="tester")
+
+    rc = send_live_demo.main(_args(approval_id, send=True), session_factory=SessionLocal)
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 2
+    assert out["status"] == "denied"
+    assert out["code"] == "kill_switch_active"
+    assert broker.sends == []
+    assert _counts(SessionLocal)["orders"] == 0
+    assert _counts(SessionLocal)["trades"] == 0
+
+
+def test_connection_mismatch_blocks_send_before_broker(monkeypatch, capsys) -> None:
+    SessionLocal, broker, approval_id, counts = _setup()
+
+    def _must_not_construct() -> None:
+        raise AssertionError("connection mismatch constructed a broker")
+
+    monkeypatch.setattr(send_live_demo, "MT5Live", _must_not_construct)
+    argv = _args(approval_id, send=True)
+    argv[argv.index("--connection-id") + 1] = "wrong-fingerprint"
+    rc = send_live_demo.main(argv, session_factory=SessionLocal)
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 2
+    assert out["status"] == "denied"
+    assert out["code"] == "connection_mismatch"
+    assert broker.sends == []
+    assert _counts(SessionLocal) == counts
+
+
 def test_send_once_replays_without_new_send_and_denies_after_revoke(monkeypatch, capsys) -> None:
     SessionLocal, broker, approval_id, counts = _setup()
 
