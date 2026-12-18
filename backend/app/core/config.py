@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     paper_only: bool = True
     live_demo: bool = False
     live_approval_enabled: bool = False
+    live_max_volume: float = 0.01
+    live_max_open_positions: int = 1
+    live_max_daily_loss_pct: float = 1.0
+    live_magic: int = 20261218
     custom_strategy_execution_enabled: bool = False
     allow_fake_mt5: bool = False
 

@@ -93,6 +93,21 @@ class OrderResult:
     comment: str = ""
 
 
+@dataclass(frozen=True)
+class DealInfo:
+    ticket: int
+    order_ticket: int
+    position_ticket: int
+    symbol: str
+    type: int
+    volume: float
+    price: float
+    profit: float
+    commission: float
+    swap: float
+    time: datetime
+
+
 class MT5Client(Protocol):
     def initialize(self) -> bool:
         ...
