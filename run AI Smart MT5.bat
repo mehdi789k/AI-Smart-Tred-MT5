@@ -98,7 +98,10 @@ exit /b %RC%
 echo README:  %ROOT%README.md
 echo Windows: %ROOT%docs\RUN_WINDOWS.md
 echo Runbook: %ROOT%docs\runbook.md
-echo Plan:    %ROOT%.hermes\plans\2026-12-16_073227-mt5-daily-use-hardening.md
+set "LATEST_PLAN="
+for /f "delims=" %%P in ('dir /b /o-d "%ROOT%.hermes\plans\*.md" 2^>nul') do if not defined LATEST_PLAN set "LATEST_PLAN=%%P"
+if defined LATEST_PLAN echo Plan:    %ROOT%.hermes\plans\%LATEST_PLAN%
+if not defined LATEST_PLAN echo Plan:    none
 start "" "%ROOT%docs\runbook.md"
 call :log "guide"
 exit /b 0
@@ -141,7 +144,8 @@ exit /b 0
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\runtime_control.ps1" -Action Install %INSTALL_REGISTER%
 set "RC=%ERRORLEVEL%"
 call :log "install exit %RC%"
-if not "%RC%"=="0" echo Install/update failed with exit %RC%.
+if "%RC%"=="5" echo Install/update complete, but logon registration failed/needs elevation (exit 5).
+if not "%RC%"=="0" if not "%RC%"=="5" echo Install/update failed with exit %RC%.
 if "%RC%"=="0" echo Install/update complete. Next: --check, --start/--open, or --stop.
 exit /b %RC%
 
