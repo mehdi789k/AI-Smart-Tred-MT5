@@ -124,7 +124,7 @@ const apiFetch = vi.hoisted(() =>
       };
     }
     if (path === "/api/live/attempts") {
-      return [
+          return [
         {
           id: 1,
           account: "ACC-1",
@@ -137,7 +137,96 @@ const apiFetch = vi.hoisted(() =>
           code: "kill_switch_active",
           created_at: "2026-12-16T10:00:00+00:00",
         },
-      ];
+          ];
+      }
+    if (path === "/api/live/dashboard") {
+      return {
+        scope: "live/demo",
+        generated_at: "2026-12-18T12:00:00+00:00",
+        counts: {
+          orders: 2,
+          filled_orders: 1,
+          unknown_orders: 1,
+          ambiguous_reconciliations: 1,
+          open_trades: 1,
+          closed_trades: 1,
+          active_approvals: 1,
+          kill_switch_active: true,
+        },
+        orders: [
+          {
+            id: 1,
+            symbol: "XAUUSD_l",
+            status: "unknown",
+            volume_requested: 0.02,
+            volume_filled: 0.01,
+            broker_ticket: null,
+            last_error: "timeout",
+            created_at: "2026-12-18T11:50:00+00:00",
+          },
+          {
+            id: 2,
+            symbol: "XAUUSD_l",
+            status: "filled",
+            volume_requested: 0.01,
+            volume_filled: 0.01,
+            broker_ticket: "5001",
+            last_error: "",
+            created_at: "2026-12-18T11:40:00+00:00",
+          },
+        ],
+        trades: [
+          {
+            id: 1,
+            symbol: "XAUUSD_l",
+            status: "open",
+            volume: 0.01,
+            net_pnl: 0,
+            exit_price: null,
+            entry_time: "2026-12-18T11:40:00+00:00",
+          },
+          {
+            id: 2,
+            symbol: "XAUUSD_l",
+            status: "closed",
+            volume: 0.01,
+            net_pnl: 9.3,
+            exit_price: 2010,
+            entry_time: "2026-12-18T10:00:00+00:00",
+          },
+        ],
+        approvals: [
+          {
+            id: 1,
+            account: "ACC-1",
+            server: "SRV-1",
+            active: true,
+          },
+        ],
+        kill_switch: {
+          active: true,
+          reason: "test",
+          actor: "test",
+          updated_at: "2026-12-18T11:55:00+00:00",
+        },
+        alerts: [
+          {
+            code: "live_unknown_orders",
+            message: "سفارشهای unknown/sent/partial نیازمند بررسی یا resolution هستند",
+            count: 1,
+          },
+          {
+            code: "live_ambiguous_reconciliations",
+            message: "روشهای همترازی ambiguous/incomplete_history نیازمند تصمیم دستی هستند",
+            count: 1,
+          },
+          {
+            code: "kill_switch_active",
+            message: "kill switch فعال است؛ سفارشهای live مسدود هستند",
+            count: 1,
+          },
+        ],
+      };
     }
     if (path === "/api/backups") {
       return [
@@ -326,11 +415,21 @@ describe("dashboard smoke", () => {
   });
 
   it("shows live gate approvals, kill switch, and attempts", async () => {
-    setToken("existing-token");
-    renderApp("/live");
-    expect(await screen.findByRole("heading", { name: "گیت زنده" })).toBeInTheDocument();
-    expect((await screen.findAllByText("ACC-1")).length).toBeGreaterThan(0);
-  });
+      setToken("existing-token");
+      renderApp("/live");
+      expect(await screen.findByRole("heading", { name: "گیت زنده" })).toBeInTheDocument();
+      expect((await screen.findAllByText("ACC-1")).length).toBeGreaterThan(0);
+    });
+
+    it("shows live/demo dashboard counts and alerts", async () => {
+      setToken("existing-token");
+      renderApp("/live-dashboard");
+      expect(
+        await screen.findByRole("heading", { name: /داشبورد زنده/ }),
+      ).toBeInTheDocument();
+      expect(await screen.findByText("live_unknown_orders")).toBeInTheDocument();
+          expect((await screen.findAllByText("XAUUSD_l")).length).toBeGreaterThan(0);
+    });
 
   it("shows scoring snapshots and weights", async () => {
     setToken("existing-token");

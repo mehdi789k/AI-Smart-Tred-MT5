@@ -14,6 +14,7 @@ import Models from "./pages/Models";
 import Optimization from "./pages/Optimization";
 import Backups from "./pages/Backups";
 import LiveGate from "./pages/LiveGate";
+import LiveDashboard from "./pages/LiveDashboard";
 import Scoring from "./pages/Scoring";
 import Logs from "./pages/Logs";
 import Risk from "./pages/Risk";
@@ -44,6 +45,7 @@ export function AppRoutes() {
         <Route path="/risk" element={<Risk />} />
         <Route path="/logs" element={<Logs />} />
         <Route path="/live" element={<LiveGate />} />
+        <Route path="/live-dashboard" element={<LiveDashboard />} />
         <Route path="/scoring" element={<Scoring />} />
         <Route path="/backups" element={<Backups />} />
         <Route path="/settings" element={<Settings />} />
