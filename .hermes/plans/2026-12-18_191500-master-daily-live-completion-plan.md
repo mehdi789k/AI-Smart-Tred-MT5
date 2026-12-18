@@ -13,8 +13,10 @@
 ## 0) Execution log (پلن)
 
 - ۲۰۲۶-۱۲-۱۸: 1.1/1.2 انجام شد: SL/TP الزامی در `scripts/send_live_demo.py`، `side` در `ExecutionContext`/manual/live_runtime، اعتبارسنجی جهت SL/TP برای buy/sell در `execution_gate.py`، و بررسی volume min/max/step قبل از broker در `approvals.py`; تستها `test_send_live_demo_cli` (۷)، `test_execution_gate` (buy/sell)، `test_live_execution` (volume policy) سبز. Commit `8939f79`. Full non-integration/ruff/compile/checker/web 16/16 سبز.
-- فاز ۲ هنوز gate انسانی است: tuple دقیق/approval/terminal owner لازم است؛ هیچ سفارش ارسال نشده. 1.3 integration real/close/flat، 1.4 dry-run با approval، 24h shadow، auto کوچک، launcher reboot/elevated/graceful، production restore/offsite/encryption و acceptance ناتمام/نامعین.
-- فازهای P0–P8 پلان قبلی/کد/تست/مستندات تقریباً کامل شده؛ ۷.۱ shadow کد/تست دارد، ۷.۲ manual sender کد/تست دارد، ۷.۳ خودکار کوچک/acceptance/close-flat/reboot/elevated/production restore/offsite/24h comparison ناتمام/نامعین است. `docs/runbook.md` ۲۰۲۶-۱۲-۱۶ است و باید بهروز شود.
+- فاز ۲ هنوز gate انسانی است: tuple دقیق/approval/terminal owner لازم است؛ هیچ سفارش ارسال نشده. 1.3 integration real/close/flat، 1.4 dry-run با approval، 24h shadow، auto کوچک، launcher reboot/elevated، production restore/offsite/encryption و acceptance ناتمام/نامعین؛ 5.2 graceful و 5.4 migration/backup staging انجام شده.
+- 2026-12-18: 5.4 broker snapshot انجام شد: `LiveBrokerSnapshot`/migration 0022/writer در `live_runtime`/read-only API/UI + stale/error/unavailable alerts (commit 389d08c). full suite/ruff/compile/checker/web 16/16 سبز؛ Alembic 0022 روی SQLite temp سبز؛ production DB/backup migration بیرون از این session انجام نشده. 5.1/5.2/5.3/5.5/5.6 و live gate/24h/auto/acceptance باقی است.
+- 2026-12-18: 5.2 cooperative shutdown انجام شد: `workers/shutdown.py` flag + `sleep_until_stop`، launcher flag/wait/force fallback، `--stop` روی کد جدید بدون force fallback، `--start`، `--check` exit 0 (migration 0022/backup 0.1h/task/worker/API/web). backup/restore staging سبز (34/34) و Alembic 0022 production بعد از backup. 5.1 reboot/elevated، 5.3 production restore/offsite/encryption، 5.5/5.6 و live gate/24h/auto/close-flat/acceptance باقی.
+- فازهای P0–P8 پلان قبلی/کد/تست/مستندات تقریباً کامل شده؛ ۷.۱ shadow کد/تست دارد، ۷.۲ manual sender کد/تست دارد، ۷.۳ خودکار کوچک/acceptance/close-flat/reboot/elevated/production restore/offsite/24h comparison ناتمام/نامعین است. `docs/runbook.md` ۲۰۲۶-۱۲-۱۸ بهروز شده؛ 5.2/5.4 production migration/backup staging انجام شده.
 
 ## ۱) هدف یکخطی
 
