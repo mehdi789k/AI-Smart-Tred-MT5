@@ -13,10 +13,11 @@
 ## 0) Execution log (پلن)
 
 - ۲۰۲۶-۱۲-۱۸: 1.1/1.2 انجام شد: SL/TP الزامی در `scripts/send_live_demo.py`، `side` در `ExecutionContext`/manual/live_runtime، اعتبارسنجی جهت SL/TP برای buy/sell در `execution_gate.py`، و بررسی volume min/max/step قبل از broker در `approvals.py`; تستها `test_send_live_demo_cli` (۷)، `test_execution_gate` (buy/sell)، `test_live_execution` (volume policy) سبز. Commit `8939f79`. Full non-integration/ruff/compile/checker/web 16/16 سبز.
-- فاز ۲ هنوز gate انسانی است: tuple دقیق/approval/terminal owner لازم است؛ هیچ سفارش ارسال نشده. 1.3 integration real/close/flat، 1.4 dry-run با approval، 24h shadow، auto کوچک، launcher reboot/elevated، production restore/offsite/encryption و acceptance ناتمام/نامعین؛ 5.2 graceful و 5.4 migration/backup staging انجام شده.
+- فاز ۲ هنوز gate انسانی است: tuple دقیق/approval/terminal owner لازم است؛ هیچ سفارش ارسال نشده. 1.3 integration real/close/flat، 1.4 dry-run با approval، 24h shadow، auto کوچک، launcher reboot/elevated، production restore/offsite/encryption و acceptance ناتمام/نامعین؛ 5.1/5.3/5.5/5.6 ops/persistence/docs انجام/مستند شده و live/auto بلاک است.
+- 2026-12-18: 5.1/5.3/5.5/5.6 ops/persistence/docs انجام/مستند شد: `--install --no-register` via bat exit 0؛ `--install` default و `--register` بدون elevation exit 5 (install complete/registration pending)؛ `--start`/`--check`/`--status` exit 0؛ task registered/one owner/1 child؛ quote check اضافه شد؛ reboot/elevated ثبت نشده. backup/restore staging 35/35 (backup `20261218T163817Z-c3e67167`، sha/size؛ staging dropped)؛ launcher/check/checker 0؛ offsite/encryption/production restore و app update/rollback gap؛ live/auto بلاک. full suite/ruff/compile/checker/web 16/16 سبز.
 - 2026-12-18: 5.4 broker snapshot انجام شد: `LiveBrokerSnapshot`/migration 0022/writer در `live_runtime`/read-only API/UI + stale/error/unavailable alerts (commit 389d08c). full suite/ruff/compile/checker/web 16/16 سبز؛ Alembic 0022 روی SQLite temp سبز؛ production DB/backup migration بیرون از این session انجام نشده. 5.1/5.2/5.3/5.5/5.6 و live gate/24h/auto/acceptance باقی است.
 - 2026-12-18: 5.2 cooperative shutdown انجام شد: `workers/shutdown.py` flag + `sleep_until_stop`، launcher flag/wait/force fallback، `--stop` روی کد جدید بدون force fallback، `--start`، `--check` exit 0 (migration 0022/backup 0.1h/task/worker/API/web). backup/restore staging سبز (34/34) و Alembic 0022 production بعد از backup. 5.1 reboot/elevated، 5.3 production restore/offsite/encryption، 5.5/5.6 و live gate/24h/auto/close-flat/acceptance باقی.
-- فازهای P0–P8 پلان قبلی/کد/تست/مستندات تقریباً کامل شده؛ ۷.۱ shadow کد/تست دارد، ۷.۲ manual sender کد/تست دارد، ۷.۳ خودکار کوچک/acceptance/close-flat/reboot/elevated/production restore/offsite/24h comparison ناتمام/نامعین است. `docs/runbook.md` ۲۰۲۶-۱۲-۱۸ بهروز شده؛ 5.2/5.4 production migration/backup staging انجام شده.
+- فازهای P0–P8 پلان قبلی/کد/تست/مستندات تقریباً کامل شده؛ ۷.۱ shadow کد/تست دارد، ۷.۲ manual sender کد/تست دارد، ۷.۳ خودکار کوچک/acceptance/close-flat/reboot/elevated/production restore/offsite/24h comparison ناتمام/نامعین است. `docs/runbook.md` ۲۰۲۶-۱۲-۱۸ بهروز شده؛ 5.1/5.2/5.3/5.4/5.5/5.6 ops/persistence/docs انجام/مستند شده؛ live/auto بلاک.
 
 ## ۱) هدف یکخطی
 
@@ -209,7 +210,8 @@ Paper-first است: worker paper و sync داده بدون تغییر؛ live wor
 
 ### فاز ۵ — استفادهٔ روزانه/operations (۷ کار)
 
-**5.1 Install/register/reboot/elevated**
+- **5.1 Install/register/reboot/elevated**
+- Done: `--install --no-register` via bat exit 0؛ `--install` default/register بدون elevation exit 5 (install complete/registration pending)؛ `--start`/`--check`/`--status` exit 0؛ task registered/one owner/1 child؛ quote check اضافه شد؛ reboot/elevated ثبت نشده.
 - `Do`: `run AI Smart MT5.bat --install --no-register`/elevated `--install`; Task Scheduler `AI Smart MT5 Stack`/action `StartAll`; reboot/elevated/login; one owner; no duplicate; spaced paths/quotes; exit 5 registration vs 0.
 - `Verify`: `--check` exit 0/2; `--status` 0/3; `--start/--stop` 0/4; reboot/login after restart; Task Scheduler LastTaskResult; one owner/child; no duplicate.
 - `Expected`: install complete/registration pending if no elevation; not "install failed"; reboot/elevated tested or gap.
@@ -219,7 +221,8 @@ Paper-first است: worker paper و sync داده بدون تغییر؛ live wor
 - `Verify`: stop/status/start; logs/DB/cycles; no data loss/duplicate; exit 0/4; if force-kill remains, document; TDD if code.
 - `Expected`: graceful stop/start; no half-row/duplicate; reboot clean; commit/test.
 
-**5.3 Backup/restore/offsite/encryption**
+- **5.3 Backup/restore/offsite/encryption**
+- Done: backup/restore staging 35/35 (`20261218T163817Z-c3e67167`؛ sha/size؛ staging dropped)؛ launcher/check/checker 0؛ offsite/encryption/production restore gap.
 - `Do`: full/section/manifest/checksum/retention; staging restore/validate; production 403/gate; offsite/encryption/decision; one retention helper; manual/scheduled; production restore only explicit; test.
 - `Verify`: backup/restore check/sha/head/table counts; staging restore; production 403/no change; retention mtimes; offsite/encryption recorded or gap.
 - `Expected`: restore staging/validate; production not changed; no clean green without test; commit.
@@ -229,12 +232,14 @@ Paper-first است: worker paper و sync داده بدون تغییر؛ live wor
 - `Verify`: tests fake/read-only; live snapshot/manual read-only if available; no zeros/stale; no secrets; web build/test.
 - `Expected`: alerts/ops/ledger or explicit stale; dashboard not paper-as-broker; commit/test.
 
-**5.5 Docs/runbook current/commands**
+- **5.5 Docs/runbook current/commands**
+- Done: `docs/runbook.md`/`RUN_WINDOWS.md`/plan/lesson با 5.1/5.3/5.5/5.6 و exit codes/backup/restore/gates بهروز شد.
 - `Do`: update `docs/runbook.md`/`RUN_WINDOWS.md`/ADR/plan/lesson with current state/commands/exit codes/backup/restore/gates; remove stale claims (no live adapter/220/12/12 if current differs); date/scope.
 - `Verify`: grep old paths/claims; docs current; `git diff --check`; commit.
 - `Expected`: no stale docs; every command/path/expected; remaining risks.
 
-**5.6 Update/rollback drill**
+- **5.6 Update/rollback drill**
+- Done: backup/restore staging rollback drill سبز؛ app update/rollback script/gap؛ no production restore.
 - `Do`: update app/version/backup before; rollback app/restore staging; verify; no production restore without gate; document.
 - `Verify`: backup/restore check/update/rollback; exit/status; data/DB; no paper/prod change.
 - `Expected`: rollback tested or gap; production restore 403/gate; commit.

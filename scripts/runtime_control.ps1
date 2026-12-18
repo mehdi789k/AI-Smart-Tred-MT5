@@ -376,11 +376,16 @@ function Check-All {
         Write-Host '[WARN] .env missing; run --install (it copies .env.example) or create it'
     }
     $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    if ($task) {
-        Write-Host '[OK]   Logon task registered: AI Smart MT5 Stack'
-    } else {
-        Write-Host '[WARN] Logon task not registered; run --install with elevation or --register (manual --start works)'
-    }
+        if ($task) {
+            Write-Host '[OK]   Logon task registered: AI Smart MT5 Stack'
+            $actionArgs = $task.Actions[0].Arguments
+            $quotedPath = '"' + $PSCommandPath.Replace('"', '\"') + '"'
+            if ($actionArgs -notmatch ('-File\s+' + [regex]::Escape($quotedPath))) {
+                Write-Host '[WARN] Logon task action does not quote the script path; re-register with an elevated --install/--register'
+            }
+        } else {
+            Write-Host '[WARN] Logon task not registered; run --install with elevation or --register (manual --start works)'
+        }
     $backupDir = Join-Path $Root 'backups'
     if (Test-Path $backupDir) {
         $latest = Get-ChildItem -Path $backupDir -Filter *.dump -File -ErrorAction SilentlyContinue |
@@ -441,7 +446,7 @@ function New-VenvIfMissing {
 function Register-Task {
     try {
         $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
-            -Argument "-NoProfile -ExecutionPolicy Bypass -File '$PSCommandPath' -Action StartAll"
+                    -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$($PSCommandPath)`" -Action StartAll"
         $trigger = New-ScheduledTaskTrigger -AtLogOn
         $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
             -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
