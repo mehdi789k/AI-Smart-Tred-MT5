@@ -143,6 +143,7 @@ curl "http://127.0.0.1:8000/api/data/status?symbol=EURUSD&timeframe=M1"
 - هر timeout/خطای شبکه = unknown؛ همترازی قبل از failed/retry کور. برای حل همان وضعیت از `scripts/resolve_live.py --all --actor <actor> --reason "<reason>"` استفاده کن (فقط positions/orders/history و بهروزرسانی دفتر؛ بدون send). `--order-id/--trade-id` برای یک رکورد؛ exit 2 برای MT5 ناموجود/ambiguous/pending/unknown/partial که نیاز به تعیین دستی دارد. worker هر cycle پیش از exits این کار را انجام میدهد. داشبورد `/live-dashboard` فقط از جداول live میخواند، بدون MT5/ارسال؛ paper جدا است.
 - shadow: `cd backend && ..\.venv\Scripts\python.exe -m workers.live_runtime --once --shadow` (یا `LIVE_SHADOW=true` در loop) سیگنال/سفارشِ موردنظر را log میکند ولی send نمیکند و رکورد live جدید نمیسازد؛ برای مقایسهٔ ۲۴ ساعته/manual با paper است، نه جایگزین acceptance. اگر ترمینال/حساب در دسترس نباشد exit 2 میدهد.
 - rollout/rollback/approval: `docs/live-rollout-and-rollback.md` شامل ADR، checklist تأیید، rollback و محدودیتها؛ live demo فقط با approval فعال/terminal/limits و تأیید صریح.
+- manual order: `python scripts/send_live_demo.py --symbol XAUUSD_l --side buy --volume 0.01 ...` ابتدا dry-run (بدون broker/DB write)؛ برای send واقعی `--send-one --confirm DEMO-LIVE` با approval فعال/terminal owner؛ خروجی ticket/deal/position را نشان میدهد و auto-close/retry ندارد؛ close/flat بعدی با تأیید انسانی.
 - بکاپ/رستور production فقط staging/validate/تأیید/انسان.
 - تغییر رفتار/گیت/تست/ریسک با تست/مرور/commit جدا؛ سبز جعلی/حذف gate ممنوع.
 
