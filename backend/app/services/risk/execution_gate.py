@@ -32,6 +32,7 @@ class ExecutionContext:
     take_profit: float | None = None
     connection_id: str = ""
     policy_hash: str | None = None
+    side: str = "buy"
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,10 @@ def _validate_order(context: ExecutionContext, kill_switch: KillSwitch | None = 
 
     if context.volume <= 0:
         raise ExecutionGateError("volume must be positive")
+    if context.price <= 0:
+        raise ExecutionGateError("price must be positive")
+    if context.side not in ("buy", "sell"):
+        raise ExecutionGateError("side must be buy or sell")
 
     if context.mode == "live":
         if context.approval is None:
@@ -84,14 +89,18 @@ def _validate_order(context: ExecutionContext, kill_switch: KillSwitch | None = 
             raise ExecutionGateError("approval policy mismatch")
 
     if context.stop_loss is not None and context.price > 0:
-        is_long = context.stop_loss < context.price
-        if context.stop_loss >= context.price:
-            raise ExecutionGateError("stop_loss must be below entry price for long")
-        _ = is_long
+        if context.side == "buy":
+            if context.stop_loss >= context.price:
+                raise ExecutionGateError("stop_loss must be below entry price for buy")
+        elif context.stop_loss <= context.price:
+            raise ExecutionGateError("stop_loss must be above entry price for sell")
 
     if context.take_profit is not None and context.price > 0:
-        if context.take_profit <= context.price:
-            raise ExecutionGateError("take_profit must be above entry price")
+        if context.side == "buy":
+            if context.take_profit <= context.price:
+                raise ExecutionGateError("take_profit must be above entry price for buy")
+        elif context.take_profit >= context.price:
+            raise ExecutionGateError("take_profit must be below entry price for sell")
 
 
 def validate_order(context: ExecutionContext) -> None:

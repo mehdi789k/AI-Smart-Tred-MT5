@@ -151,6 +151,20 @@ def _counts(SessionLocal) -> dict[str, int]:
         }
 
 
+def test_missing_sl_tp_is_rejected_before_broker(monkeypatch, capsys) -> None:
+    def _must_not_construct() -> None:
+        raise AssertionError("missing SL/TP constructed a broker")
+
+    monkeypatch.setattr(send_live_demo, "MT5Live", _must_not_construct)
+    argv = _args(0)
+    for flag in ("--sl", "--tp"):
+        index = argv.index(flag)
+        del argv[index : index + 2]
+    with pytest.raises(SystemExit) as excinfo:
+        send_live_demo._parse_args(argv)
+    assert excinfo.value.code == 2
+
+
 def test_dry_run_writes_nothing_and_does_not_construct_broker(monkeypatch, capsys) -> None:
     SessionLocal, broker, approval_id, counts = _setup()
 

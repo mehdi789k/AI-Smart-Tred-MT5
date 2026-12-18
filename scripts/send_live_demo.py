@@ -110,8 +110,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--symbol", required=True)
     parser.add_argument("--side", choices=("buy", "sell"), required=True)
     parser.add_argument("--volume", type=float, required=True)
-    parser.add_argument("--sl", type=float, default=None)
-    parser.add_argument("--tp", type=float, default=None)
+    parser.add_argument("--sl", type=float, required=True)
+    parser.add_argument("--tp", type=float, required=True)
     parser.add_argument(
         "--price", type=float, default=None, help="override entry price for dry-run/validation"
     )
@@ -280,6 +280,7 @@ def main(
             price=price,
             stop_loss=args.sl,
             take_profit=args.tp,
+            side=args.side,
             connection_id=approval.connection_id,
             policy_hash=policy_hash,
         )

@@ -756,6 +756,7 @@ def run_cycle(
                 price=signal.price,
                 stop_loss=signal.stop_loss,
                 take_profit=signal.take_profit,
+                side=side,
                 connection_id=broker.connection_fingerprint(),
                 policy_hash=policy_hash,
             )

@@ -33,6 +33,7 @@ def _context(**overrides) -> ExecutionContext:
         "price": 1.1000,
         "stop_loss": 1.0950,
         "take_profit": 1.1100,
+        "side": "buy",
     }
     defaults.update(overrides)
     return ExecutionContext(**defaults)
@@ -80,6 +81,44 @@ def test_validate_order_rejects_invalid_stop_loss() -> None:
 
     with pytest.raises(ExecutionGateError):
         validate_order(context)
+
+
+def test_validate_order_rejects_sell_stop_below_entry() -> None:
+    context = _context(
+        mode="live",
+        approval=_approval(),
+        side="sell",
+        stop_loss=1.0950,
+        take_profit=1.1100,
+    )
+
+    with pytest.raises(ExecutionGateError):
+        validate_order(context)
+
+
+def test_validate_order_rejects_sell_take_profit_above_entry() -> None:
+    context = _context(
+        mode="live",
+        approval=_approval(),
+        side="sell",
+        stop_loss=1.1050,
+        take_profit=1.1100,
+    )
+
+    with pytest.raises(ExecutionGateError):
+        validate_order(context)
+
+
+def test_validate_order_allows_valid_sell() -> None:
+    context = _context(
+        mode="live",
+        approval=_approval(),
+        side="sell",
+        stop_loss=1.1050,
+        take_profit=1.0900,
+    )
+
+    assert validate_order(context) is None
 
 
 def test_execute_gate_allows_and_logs() -> None:

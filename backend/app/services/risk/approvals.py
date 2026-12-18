@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
@@ -442,6 +443,24 @@ def _int_or_none(value: object) -> int | None:
     return int(value) if value is not None else None
 
 
+def _validate_volume_policy(context: ExecutionContext, settings: dict[str, Any]) -> None:
+    minimum = float(settings.get("volume_min") or 0.0)
+    maximum = float(settings.get("volume_max") or math.inf)
+    step = float(settings.get("volume_step") or 0.0)
+    if context.volume < minimum or context.volume > maximum:
+        raise LiveGateError(
+            "volume_outside_policy",
+            f"volume {context.volume} outside [{minimum}, {maximum}]",
+        )
+    if step > 0:
+        steps = context.volume / step
+        if not math.isclose(steps, round(steps), rel_tol=0, abs_tol=1e-9):
+            raise LiveGateError(
+                "volume_outside_policy",
+                f"volume {context.volume} is not a multiple of step {step}",
+            )
+
+
 def execute_live_order(
     db: Session,
     *,
@@ -494,6 +513,7 @@ def execute_live_order(
         )
         raise
 
+    _validate_volume_policy(context, settings)
     if broker is None:
         _record_attempt(
             db,

@@ -105,6 +105,19 @@ def _count(db, model) -> int:
     return int(db.scalar(select(func.count()).select_from(model)) or 0)
 
 
+def test_volume_outside_policy_denied_before_broker(db) -> None:
+    settings = _settings()
+    _saved_approval(db, settings)
+    fake = FakeLiveBroker()
+
+    with pytest.raises(LiveGateError) as excinfo:
+        execute_live_order(db, context=_context(volume=0.015), settings=settings, broker=fake)
+
+    assert excinfo.value.code == "volume_outside_policy"
+    assert fake.checks == []
+    assert fake.sends == []
+
+
 def test_fill_persists_order_trade_and_reconciliation(db) -> None:
     settings = _settings()
     _saved_approval(db, settings)
