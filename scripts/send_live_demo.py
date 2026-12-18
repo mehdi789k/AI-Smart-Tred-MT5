@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.adapters.mt5_live import MT5Live  # noqa: E402
+from app.core.config import Settings, get_settings  # noqa: E402
 from app.core.db import SessionLocal  # noqa: E402
 from app.execution.reconcile import kill_switch_active  # noqa: E402
 from app.models import LiveApproval  # noqa: E402
@@ -51,6 +52,18 @@ def _volume_ok(volume: float, minimum: float, maximum: float, step: float) -> bo
         steps = volume / step
         return math.isclose(steps, round(steps), rel_tol=0, abs_tol=1e-9)
     return True
+
+
+def _live_config_error(settings: Settings) -> str | None:
+    if settings.paper_only:
+        return "paper_only"
+    if not settings.live_demo:
+        return "live_demo_disabled"
+    if not settings.live_approval_enabled:
+        return "approval_disabled"
+    if settings.live_shadow:
+        return "shadow_mode"
+    return None
 
 
 def _build_policy(settings: Any, args: argparse.Namespace) -> tuple[dict[str, Any], str]:
@@ -137,6 +150,18 @@ def main(
     session_factory: Any | None = None,
 ) -> int:
     args = _parse_args(argv)
+    if args.send_one:
+        config_error = _live_config_error(get_settings())
+        if config_error is not None:
+            _print(
+                {
+                    "status": "denied",
+                    "code": config_error,
+                    "message": f"live config blocked send: {config_error}",
+                    "written": False,
+                }
+            )
+            return 2
     session_factory = session_factory or SessionLocal
     db = session_factory()
     try:

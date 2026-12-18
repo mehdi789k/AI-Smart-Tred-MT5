@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
+from app.core.config import Settings
 from app.models import Base, LiveApproval, LiveOrder, LiveTrade
 from app.services.risk.approvals import compute_policy_hash, live_policy_payload, save_approval
 from app.testing.fakes_live import FakeLiveBroker
@@ -82,6 +83,16 @@ def _setup():
             "approvals": int(db.scalar(select(func.count()).select_from(LiveApproval)) or 0),
         }
         return SessionLocal, broker, approval_id, counts
+
+
+def _live_settings() -> Settings:
+    return Settings(
+        _env_file=None,
+        paper_only=False,
+        live_demo=True,
+        live_approval_enabled=True,
+        live_shadow=False,
+    )
 
 
 def _args(approval_id: int, *, send: bool = False, confirm: str | None = None) -> list[str]:
@@ -170,6 +181,7 @@ def test_send_requires_exact_confirmation(capsys) -> None:
 
 def test_kill_switch_blocks_send_without_broker_call(monkeypatch, capsys) -> None:
     SessionLocal, broker, approval_id, counts = _setup()
+    monkeypatch.setattr(send_live_demo, "get_settings", _live_settings)
 
     class _Client:
         def __init__(self, inner):
@@ -199,6 +211,7 @@ def test_kill_switch_blocks_send_without_broker_call(monkeypatch, capsys) -> Non
 
 def test_connection_mismatch_blocks_send_before_broker(monkeypatch, capsys) -> None:
     SessionLocal, broker, approval_id, counts = _setup()
+    monkeypatch.setattr(send_live_demo, "get_settings", _live_settings)
 
     def _must_not_construct() -> None:
         raise AssertionError("connection mismatch constructed a broker")
@@ -215,8 +228,28 @@ def test_connection_mismatch_blocks_send_before_broker(monkeypatch, capsys) -> N
     assert _counts(SessionLocal) == counts
 
 
+def test_paper_only_blocks_send_before_broker(monkeypatch, capsys) -> None:
+    SessionLocal, broker, approval_id, counts = _setup()
+
+    def _must_not_construct() -> None:
+        raise AssertionError("paper-only send constructed a broker")
+
+    monkeypatch.setattr(
+        send_live_demo, "get_settings", lambda: Settings(_env_file=None, paper_only=True)
+    )
+    monkeypatch.setattr(send_live_demo, "MT5Live", _must_not_construct)
+    rc = send_live_demo.main(_args(approval_id, send=True), session_factory=SessionLocal)
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 2
+    assert out["status"] == "denied"
+    assert out["code"] == "paper_only"
+    assert broker.sends == []
+    assert _counts(SessionLocal) == counts
+
+
 def test_send_once_replays_without_new_send_and_denies_after_revoke(monkeypatch, capsys) -> None:
     SessionLocal, broker, approval_id, counts = _setup()
+    monkeypatch.setattr(send_live_demo, "get_settings", _live_settings)
 
     class _Client:
         def __init__(self, inner):
