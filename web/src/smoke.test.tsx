@@ -204,12 +204,42 @@ const apiFetch = vi.hoisted(() =>
           },
         ],
         kill_switch: {
-          active: true,
-          reason: "test",
-          actor: "test",
-          updated_at: "2026-12-18T11:55:00+00:00",
-        },
-        alerts: [
+                  active: true,
+                  reason: "test",
+                  actor: "test",
+                  updated_at: "2026-12-18T11:55:00+00:00",
+                },
+                broker_snapshot: {
+                  id: 1,
+                  account: "ACC-1",
+                  server: "SRV-1",
+                  connection_id: "conn-1",
+                  captured_at: "2026-12-18T11:58:00+00:00",
+                  source: "mt5",
+                  status: "ok",
+                  equity: 10001.5,
+                  balance: 10000,
+                  positions: [
+                    {
+                      ticket: 7001,
+                      symbol: "XAUUSD_l",
+                      type: 0,
+                      volume: 0.01,
+                      open_price: 2000,
+                      current_price: 2001,
+                      profit: 10,
+                      swap: 0,
+                      commission: 0,
+                      magic: 1,
+                      comment: "test",
+                    },
+                  ],
+                  orders: [],
+                  error: null,
+                  age_seconds: 120,
+                  is_stale: false,
+                },
+                alerts: [
           {
             code: "live_unknown_orders",
             message: "سفارشهای unknown/sent/partial نیازمند بررسی یا resolution هستند",
@@ -428,8 +458,10 @@ describe("dashboard smoke", () => {
         await screen.findByRole("heading", { name: /داشبورد زنده/ }),
       ).toBeInTheDocument();
       expect(await screen.findByText("live_unknown_orders")).toBeInTheDocument();
-          expect((await screen.findAllByText("XAUUSD_l")).length).toBeGreaterThan(0);
-    });
+                expect((await screen.findAllByText("XAUUSD_l")).length).toBeGreaterThan(0);
+                expect((await screen.findAllByText(/ACC-1 \/ SRV-1/)).length).toBeGreaterThan(0);
+                expect(await screen.findByText(/ok · 120s/)).toBeInTheDocument();
+          });
 
   it("shows scoring snapshots and weights", async () => {
     setToken("existing-token");

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -97,6 +98,23 @@ class LiveTradeOut(BaseModel):
     created_at: datetime
 
 
+class LiveBrokerSnapshotOut(BaseModel):
+    id: int
+    account: str
+    server: str
+    connection_id: str
+    captured_at: datetime
+    source: str
+    status: str
+    equity: float | None
+    balance: float | None
+    positions: list[dict[str, Any]]
+    orders: list[dict[str, Any]]
+    error: str | None
+    age_seconds: int
+    is_stale: bool
+
+
 class LiveDashboardAlert(BaseModel):
     code: str
     message: str
@@ -111,4 +129,5 @@ class LiveDashboardOut(BaseModel):
     trades: list[LiveTradeOut]
     approvals: list[LiveApprovalOut]
     kill_switch: KillSwitchStateOut
+    broker_snapshot: LiveBrokerSnapshotOut | None = None
     alerts: list[LiveDashboardAlert]

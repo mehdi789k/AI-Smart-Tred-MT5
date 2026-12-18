@@ -30,6 +30,23 @@ type LiveApproval = {
   active: boolean;
 };
 
+type LiveBrokerSnapshot = {
+  id: number;
+  account: string;
+  server: string;
+  connection_id: string;
+  captured_at: string;
+  source: string;
+  status: string;
+  equity: number | null;
+  balance: number | null;
+  positions: Array<Record<string, unknown>>;
+  orders: Array<Record<string, unknown>>;
+  error: string | null;
+  age_seconds: number;
+  is_stale: boolean;
+};
+
 type LiveDashboard = {
   scope: string;
   generated_at: string;
@@ -52,6 +69,7 @@ type LiveDashboard = {
     actor: string;
     updated_at: string;
   };
+  broker_snapshot: LiveBrokerSnapshot | null;
   alerts: Array<{ code: string; message: string; count: number }>;
 };
 
@@ -152,6 +170,42 @@ export default function LiveDashboard() {
               <p className="text-xs text-slate-400">آخرین بهروزرسانی: {time(data.kill_switch.updated_at)}</p>
             </Card>
           </div>
+
+          <Card title="Broker snapshot">
+            {data.broker_snapshot ? (
+              <>
+                <p className="text-2xl font-semibold">
+                  {data.broker_snapshot.account} / {data.broker_snapshot.server}
+                </p>
+                <p
+                  className={
+                    data.broker_snapshot.is_stale || data.broker_snapshot.status !== "ok"
+                      ? "text-sm text-amber-300"
+                      : "text-sm text-emerald-300"
+                  }
+                >
+                  {data.broker_snapshot.status} · {data.broker_snapshot.age_seconds}s
+                </p>
+                <p className="text-xs text-slate-400">
+                  {data.broker_snapshot.positions.length} position /{" "}
+                  {data.broker_snapshot.orders.length} pending order
+                </p>
+                <p className="text-xs">
+                  Equity {data.broker_snapshot.equity ?? "—"} / Balance{" "}
+                  {data.broker_snapshot.balance ?? "—"}
+                </p>
+                <p className="text-xs text-slate-400">
+                  Captured {time(data.broker_snapshot.captured_at)} ·{" "}
+                  {data.broker_snapshot.source}
+                </p>
+                {data.broker_snapshot.error ? (
+                  <p className="text-xs text-amber-300">{data.broker_snapshot.error}</p>
+                ) : null}
+              </>
+            ) : (
+              <EmptyState title="broker snapshot وجود ندارد" />
+            )}
+          </Card>
 
           <Card title="هشدارها">
             {data.alerts.length === 0 ? (

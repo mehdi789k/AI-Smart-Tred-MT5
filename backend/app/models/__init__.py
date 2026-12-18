@@ -5,7 +5,12 @@ from app.models.bar import Bar, DataSyncState
 from app.models.base import Base
 from app.models.decision import Decision
 from app.models.execution_log import StrategyExecutionLog
-from app.models.live_approval import LiveApproval, LiveApprovalEvent, LiveOrderAttempt
+from app.models.live_approval import (
+    LiveApproval,
+    LiveApprovalEvent,
+    LiveBrokerSnapshot,
+    LiveOrderAttempt,
+)
 from app.models.live_execution import LiveOrder, LiveTrade
 from app.models.ml import MlModel, MlTrainingRun, MlWorkerLock, MlWorkerRun
 from app.models.paper import PaperOrder, PaperTrade
@@ -44,6 +49,7 @@ __all__ = [
     "PaperTrade",
     "LiveApproval",
     "LiveApprovalEvent",
+    "LiveBrokerSnapshot",
     "LiveOrderAttempt",
     "LiveOrder",
     "LiveTrade",

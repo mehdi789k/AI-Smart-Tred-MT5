@@ -7,6 +7,7 @@ from app.core.config import Settings
 from app.execution.reconcile import set_kill_switch
 from app.models import (
     Bar,
+    LiveBrokerSnapshot,
     LiveOrder,
     LiveOrderAttempt,
     LiveTrade,
@@ -226,6 +227,25 @@ def test_live_cycle_without_approval_sends_nothing() -> None:
         assert _counts(db)["attempts"] >= 1
         assert _counts(db)["paper_orders"] == 0
         assert _counts(db)["paper_trades"] == 0
+
+
+def test_live_cycle_writes_broker_snapshot() -> None:
+    _, SessionLocal, now, _symbol, _strategy, symbol_settings = _setup()
+    broker = FakeLiveBroker(echo_request=True)
+    with SessionLocal() as db:
+        _approval(db, broker, symbol_settings)
+        report = live_runtime.run_cycle(db, broker=broker, now=now, settings=_live_settings())
+        assert report.filled == 1, report.details
+        assert report.broker_snapshot is True
+        snapshot = db.scalar(select(LiveBrokerSnapshot).order_by(LiveBrokerSnapshot.id.desc()))
+        assert snapshot is not None
+        assert snapshot.account == str(broker.account().login)
+        assert snapshot.server == broker.account().server
+        assert snapshot.status == "ok"
+        assert snapshot.equity == pytest.approx(10_000.0)
+        assert len(snapshot.positions) == 1
+        assert snapshot.positions[0]["ticket"] == 7001
+        assert snapshot.orders == []
 
 
 def test_policy_change_invalidates_approval() -> None:

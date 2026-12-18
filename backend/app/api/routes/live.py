@@ -14,6 +14,7 @@ from app.core.db import get_db
 from app.execution.reconcile import get_kill_switch, set_kill_switch
 from app.models import (
     LiveApproval,
+    LiveBrokerSnapshot,
     LiveOrder,
     LiveOrderAttempt,
     LiveTrade,
@@ -25,6 +26,7 @@ from app.schemas.live import (
     KillSwitchStateOut,
     LiveApprovalOut,
     LiveAttemptOut,
+    LiveBrokerSnapshotOut,
     LiveDashboardAlert,
     LiveDashboardOut,
     LiveOrderOut,
@@ -100,6 +102,32 @@ def _trade_out(trade: LiveTrade) -> LiveTradeOut:
         net_pnl=trade.net_pnl,
         status=trade.status,
         created_at=trade.created_at,
+    )
+
+
+def _broker_snapshot_out(
+    snapshot: LiveBrokerSnapshot,
+    now: datetime,
+) -> LiveBrokerSnapshotOut:
+    captured = snapshot.captured_at
+    if captured.tzinfo is None:
+        captured = captured.replace(tzinfo=UTC)
+    age_seconds = max(0, int((now - captured).total_seconds()))
+    return LiveBrokerSnapshotOut(
+        id=snapshot.id,
+        account=snapshot.account,
+        server=snapshot.server,
+        connection_id=snapshot.connection_id,
+        captured_at=captured,
+        source=snapshot.source,
+        status=snapshot.status,
+        equity=snapshot.equity,
+        balance=snapshot.balance,
+        positions=list(snapshot.positions or []),
+        orders=list(snapshot.orders or []),
+        error=snapshot.error,
+        age_seconds=age_seconds,
+        is_stale=age_seconds > 300,
     )
 
 
@@ -209,6 +237,15 @@ def live_dashboard(
     trades = db.scalars(trades_statement).all()
     approvals = db.scalars(approvals_statement).all()
     state = get_kill_switch(db)
+    now = datetime.now(UTC)
+    broker_snapshot_row = db.scalar(
+        select(LiveBrokerSnapshot)
+        .order_by(LiveBrokerSnapshot.captured_at.desc(), LiveBrokerSnapshot.id.desc())
+        .limit(1)
+    )
+    broker_snapshot = (
+        _broker_snapshot_out(broker_snapshot_row, now) if broker_snapshot_row is not None else None
+    )
 
     orders_total = _count(LiveOrder)
     filled_orders = _count(LiveOrder, LiveOrder.status == "filled")
@@ -254,9 +291,38 @@ def live_dashboard(
                 count=1,
             )
         )
+    if broker_snapshot is None:
+        alerts.append(
+            LiveDashboardAlert(
+                code="live_broker_snapshot_unavailable",
+                message=(
+                    "snapshot broker توسط worker ثبت نشده؛ "
+                    "وضعیت پوزیشنها/سفارشهای زنده ممکن است بهروز نباشد"
+                ),
+                count=1,
+            )
+        )
+    elif broker_snapshot.status != "ok":
+        alerts.append(
+            LiveDashboardAlert(
+                code="live_broker_snapshot_error",
+                message=f"snapshot broker با خطا ثبت شده: {broker_snapshot.error or '—'}",
+                count=1,
+            )
+        )
+    elif broker_snapshot.is_stale:
+        alerts.append(
+            LiveDashboardAlert(
+                code="live_broker_snapshot_stale",
+                message=(
+                    "snapshot broker قدیمی است؛ وضعیت پوزیشنها/سفارشهای زنده ممکن است بهروز نباشد"
+                ),
+                count=1,
+            )
+        )
 
     return LiveDashboardOut(
-        generated_at=datetime.now(UTC),
+        generated_at=now,
         counts={
             "orders": orders_total,
             "filled_orders": filled_orders,
@@ -276,6 +342,7 @@ def live_dashboard(
             actor=state.actor,
             updated_at=state.updated_at,
         ),
+        broker_snapshot=broker_snapshot,
         alerts=alerts,
     )
 

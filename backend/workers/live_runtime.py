@@ -32,6 +32,7 @@ from app.execution.orders import Signal, validate_signal
 from app.models import (
     Bar,
     Decision,
+    LiveBrokerSnapshot,
     LiveOrder,
     LiveTrade,
     Strategy,
@@ -100,6 +101,7 @@ class LiveCycleReport:
     resolved_trades: int = 0
     resolution_errors: int = 0
     shadow_intents: int = 0
+    broker_snapshot: bool = False
     details: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -254,6 +256,60 @@ def _open_live_count(db, *, symbol: str | None = None) -> int:
     if symbol is not None:
         stmt = stmt.where(LiveTrade.symbol == symbol)
     return int(db.scalar(stmt) or 0)
+
+
+def _write_broker_snapshot(db, broker) -> bool:
+    """Persist one read-only account/position/order snapshot for the dashboard.
+
+    The worker owns the MT5 connection; the API only reads this row. A snapshot
+    failure is a monitoring error, never a trading action or blind retry.
+    """
+    now = _utcnow()
+    account = None
+    account_error = None
+    try:
+        account = broker.account()
+    except Exception as exc:
+        account_error = f"{type(exc).__name__}: {exc}"
+    positions: list[dict[str, Any]] = []
+    orders: list[dict[str, Any]] = []
+    status = "ok"
+    error = account_error
+    try:
+        positions = [asdict(item) for item in broker.positions()]
+        orders = [asdict(item) for item in broker.orders()]
+    except Exception as exc:
+        status = "error"
+        error = f"{type(exc).__name__}: {exc}"
+    if account is None:
+        status = "error"
+        error = error or "account_unavailable"
+    connection_id = ""
+    try:
+        connection_id = broker.connection_fingerprint()
+    except Exception:
+        pass
+    row = LiveBrokerSnapshot(
+        account=str(account.login) if account is not None else "",
+        server=str(account.server) if account is not None else "",
+        connection_id=connection_id,
+        captured_at=now,
+        source="mt5",
+        status=status,
+        equity=float(account.equity) if account is not None else None,
+        balance=float(account.balance) if account is not None else None,
+        positions=positions,
+        orders=orders,
+        error=error,
+    )
+    try:
+        db.add(row)
+        db.commit()
+        return True
+    except Exception:
+        db.rollback()
+        logger.exception("live_broker_snapshot_write_failed")
+        return False
 
 
 def _position_for_trade(broker: LiveBroker, trade: LiveTrade):
@@ -844,6 +900,9 @@ def run_cycle(
         account = broker.account()
         if account is not None:
             report.equity = float(account.equity)
+    report.broker_snapshot = _write_broker_snapshot(db, broker)
+    if not report.broker_snapshot:
+        logger.warning("live_broker_snapshot_unavailable")
     if shadow_mode and report.errors == 0:
         report.status = "shadow"
     elif report.filled or report.rejected:

@@ -10,6 +10,7 @@ from app.main import app
 from app.models import (
     Base,
     LiveApproval,
+    LiveBrokerSnapshot,
     LiveOrder,
     LiveTrade,
     OrderReconciliation,
@@ -216,6 +217,97 @@ def test_live_dashboard_counts_alerts_and_kill_switch(live_client) -> None:
     assert "live_ambiguous_reconciliations" in codes
     assert "kill_switch_active" in codes
     assert "no_active_approvals" not in codes
+
+
+def test_live_dashboard_reports_missing_broker_snapshot(live_client) -> None:
+    client, _session = live_client
+    response = client.get("/api/live/dashboard")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["broker_snapshot"] is None
+    codes = {alert["code"] for alert in payload["alerts"]}
+    assert "live_broker_snapshot_unavailable" in codes
+
+
+def test_live_dashboard_reads_latest_broker_snapshot(live_client) -> None:
+    client, session = live_client
+    captured_at = datetime.now(UTC) - timedelta(seconds=90)
+    with session() as db:
+        db.add(
+            LiveBrokerSnapshot(
+                account="ACC-1",
+                server="SRV-1",
+                connection_id="conn-1",
+                captured_at=captured_at,
+                status="ok",
+                equity=10_001.5,
+                balance=10_000.0,
+                positions=[
+                    {
+                        "ticket": 7001,
+                        "symbol": "XAUUSD_l",
+                        "type": 0,
+                        "volume": 0.01,
+                        "open_price": 2000.0,
+                        "current_price": 2001.0,
+                        "profit": 10.0,
+                        "swap": 0.0,
+                        "commission": 0.0,
+                        "magic": 1,
+                        "comment": "test",
+                    }
+                ],
+                orders=[],
+                error=None,
+            )
+        )
+        db.commit()
+
+    response = client.get("/api/live/dashboard")
+    assert response.status_code == 200
+    payload = response.json()
+    snapshot = payload["broker_snapshot"]
+    assert snapshot is not None
+    assert snapshot["status"] == "ok"
+    assert snapshot["account"] == "ACC-1"
+    assert snapshot["server"] == "SRV-1"
+    assert snapshot["equity"] == pytest.approx(10_001.5)
+    assert len(snapshot["positions"]) == 1
+    assert snapshot["positions"][0]["ticket"] == 7001
+    assert snapshot["age_seconds"] < 120
+    assert snapshot["is_stale"] is False
+    codes = {alert["code"] for alert in payload["alerts"]}
+    assert "live_broker_snapshot_unavailable" not in codes
+    assert "live_broker_snapshot_stale" not in codes
+
+
+def test_live_dashboard_flags_stale_broker_snapshot(live_client) -> None:
+    client, session = live_client
+    captured_at = datetime.now(UTC) - timedelta(minutes=10)
+    with session() as db:
+        db.add(
+            LiveBrokerSnapshot(
+                account="ACC-1",
+                server="SRV-1",
+                connection_id="conn-1",
+                captured_at=captured_at,
+                status="ok",
+                equity=10_000.0,
+                balance=10_000.0,
+                positions=[],
+                orders=[],
+                error=None,
+            )
+        )
+        db.commit()
+
+    payload = client.get("/api/live/dashboard").json()
+    snapshot = payload["broker_snapshot"]
+    assert snapshot is not None
+    assert snapshot["age_seconds"] >= 600
+    assert snapshot["is_stale"] is True
+    codes = {alert["code"] for alert in payload["alerts"]}
+    assert "live_broker_snapshot_stale" in codes
 
 
 def test_live_dashboard_filters_orders_and_trades(live_client) -> None:
