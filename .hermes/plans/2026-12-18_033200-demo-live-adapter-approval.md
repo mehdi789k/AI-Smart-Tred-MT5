@@ -1,7 +1,7 @@
 # پلان: اجرای واقعی روی حساب دمو با adapter سفارش و تأیید
 
 - تاریخ: ۲۰۲۶-۱۲-۱۸
-- وضعیت: پلان؛ فاز ۰/۱/۲/۳/۴/۵/۶ پیادهسازی و تست شده؛ فاز ۷ آغاز شد: shadow mode پیادهسازی/تست شده؛ ۷.۲+ (دستی/خودکار/دِریل/acceptance) باز؛ هیچ سفارش دمویی ارسال نشده
+- وضعیت: پلان؛ فاز ۰/۱/۲/۳/۴/۵/۶ پیادهسازی و تست شده؛ فاز ۷ آغاز شد: shadow mode کد/تست/مستند شده؛ ۷.۱ ۲۴ ساعت/مقایسهٔ paper باقی؛ ۷.۲/۷.۳ actual live با تأیید/terminal/approval باز؛ فاز ۸ (ADR/rollback/approval/commit/verify) بسته؛ هیچ سفارش دمویی ارسال نشده
 - دامنه: همان حساب دمو متاتریدر (login 91570948 / LiteFinance-MT5-Demo)؛ نه حساب لایو/سرپروری
 - هدف: یک مسیر واقعی و گیتدار برای سفارش روی دمو، با adapter واقعی MT5، تأیید حساب/سرور/اتصال/پالیسی، همترازی و قفل تلاقی؛ بدون تغییر رفتار paper و بدون ریسک روی حساب غیردمو
 
@@ -137,7 +137,7 @@
 ### فاز ۸ — مستندات/commit (۳۰ دقیقه)
 
 - **8.1** ADR/runbook/rollback/approval checklist؛ plan/lesson بهروز؛ commit جدا برای adapter/execution/worker/config/docs. ADR/rollback/approval: `docs/live-rollout-and-rollback.md` اضافه شد؛ plan/lesson/runbook بهروز میشد؛ commit.
-- **8.2** `git status` تمیز، suite/ruff/build سبز، و یادداشت اینکه live demo فقط با approval فعال و سقفها اجرا میشود. پس از commit/تستها شاهد ثبت میشود.
+- **8.2** `git status` تمیز، suite/ruff/build سبز، و یادداشت اینکه live demo فقط با approval فعال و سقفها اجرا میشود. **تکمیل شد:** commit `760af27`؛ status تمیز؛ full non-integration exit 0؛ ruff/compile/checker سبز؛ web build/test 16/16 سبز؛ live demo فقط با approval فعال/terminal/limits و تأیید صریح.
 
 ## ۵) دستورات تأیید (model commands)
 
