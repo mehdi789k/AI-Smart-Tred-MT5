@@ -18,7 +18,9 @@ class LiveConfigCheck:
     message: str
 
 
-def live_execution_gate(settings: Settings) -> LiveConfigCheck:
+def live_execution_gate(settings: Settings, shadow: bool = False) -> LiveConfigCheck:
+    if shadow:
+        return LiveConfigCheck(True, "shadow_mode", "shadow mode: observation only, no sends")
     if settings.paper_only:
         return LiveConfigCheck(False, "paper_only", "paper mode is enabled")
     if not settings.live_demo:

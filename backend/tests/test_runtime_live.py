@@ -23,6 +23,7 @@ from app.services.risk.approvals import (
     live_policy_payload,
     save_approval,
 )
+from app.services.risk.live_config import live_execution_gate
 from app.testing.fakes_live import FakeLiveBroker
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
@@ -379,3 +380,38 @@ def test_run_once_records_worker_run() -> None:
         assert run.status == "ok"
         assert run.filled == 1
         assert run.mt5_ready is True
+
+
+def test_live_cycle_shadow_logs_intent_without_send_or_ledger() -> None:
+    _, SessionLocal, now, _symbol, _strategy, symbol_settings = _setup()
+    broker = FakeLiveBroker(echo_request=True)
+    with SessionLocal() as db:
+        _approval(db, broker, symbol_settings)
+        before = _counts(db)
+        report = live_runtime.run_cycle(
+            db,
+            broker=broker,
+            now=now,
+            settings=_live_settings(),
+            shadow=True,
+        )
+        assert report.status == "shadow"
+        assert report.shadow_intents == 1
+        assert report.filled == 0
+        assert broker.sends == []
+        assert broker.checks == []
+        assert _counts(db) == before
+        assert any(detail.get("reason") == "shadow_order_planned" for detail in report.details)
+
+
+def test_shadow_gate_allows_observation_without_live_flags() -> None:
+    settings = Settings(
+        _env_file=None,
+        paper_only=True,
+        live_demo=False,
+        live_approval_enabled=False,
+    )
+    assert live_execution_gate(settings).allowed is False
+    shadow = live_execution_gate(settings, shadow=True)
+    assert shadow.allowed is True
+    assert shadow.code == "shadow_mode"

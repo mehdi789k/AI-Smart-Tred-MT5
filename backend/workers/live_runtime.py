@@ -99,6 +99,7 @@ class LiveCycleReport:
     resolved_orders: int = 0
     resolved_trades: int = 0
     resolution_errors: int = 0
+    shadow_intents: int = 0
     details: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -386,13 +387,15 @@ def run_cycle(
     offset_seconds: int = 12_600,
     max_open_positions: int | None = None,
     max_volume: float | None = None,
+    shadow: bool | None = None,
 ) -> LiveCycleReport:
     """Run one live/demo cycle. Entry and exit calls are gated by the ledger."""
     now = _aware(now or _utcnow())
     settings = settings or get_settings()
+    shadow_mode = settings.live_shadow if shadow is None else bool(shadow)
     report = LiveCycleReport()
 
-    gate = live_execution_gate(settings)
+    gate = live_execution_gate(settings, shadow=shadow_mode)
     if not gate.allowed:
         report.status = "disabled"
         report.details.append({"reason": gate.code, "message": gate.message})
@@ -420,13 +423,16 @@ def run_cycle(
         report.details.append({"reason": "kill_switch_active"})
         return report
 
-    resolution = resolve_live_state(
-        db,
-        broker=broker,
-        actor="live-runtime",
-        reason="cycle reconciliation",
-        now=now,
-    )
+    if shadow_mode:
+        resolution = {"orders": 0, "trades": 0, "errors": 0, "details": []}
+    else:
+        resolution = resolve_live_state(
+            db,
+            broker=broker,
+            actor="live-runtime",
+            reason="cycle reconciliation",
+            now=now,
+        )
     report.resolved_orders = resolution["orders"]
     report.resolved_trades = resolution["trades"]
     report.resolution_errors = resolution["errors"]
@@ -440,7 +446,10 @@ def run_cycle(
                 "errors": resolution["errors"],
             }
         )
-    closed_exits, exit_errors = _close_open_exits(db, broker, now)
+    if shadow_mode:
+        closed_exits, exit_errors = 0, 0
+    else:
+        closed_exits, exit_errors = _close_open_exits(db, broker, now)
     report.errors += exit_errors
     if closed_exits:
         report.details.append({"reason": "exits_closed", "count": closed_exits})
@@ -719,6 +728,22 @@ def run_cycle(
                 continue
 
             report.signals += 1
+            if shadow_mode:
+                report.shadow_intents += 1
+                report.details.append(
+                    {
+                        "strategy_id": strategy.id,
+                        "symbol": strategy.symbol,
+                        "bar_time": last_closed.utc_time.isoformat(),
+                        "side": side,
+                        "volume": sizing.volume,
+                        "price": signal.price,
+                        "stop_loss": signal.stop_loss,
+                        "take_profit": signal.take_profit,
+                        "reason": "shadow_order_planned",
+                    }
+                )
+                continue
             context = ExecutionContext(
                 mode="live",
                 account=str(account.login),
@@ -818,7 +843,9 @@ def run_cycle(
         account = broker.account()
         if account is not None:
             report.equity = float(account.equity)
-    if report.filled or report.rejected:
+    if shadow_mode and report.errors == 0:
+        report.status = "shadow"
+    elif report.filled or report.rejected:
         report.status = "ok"
     elif report.skipped or report.errors:
         report.status = "skipped"
@@ -839,6 +866,7 @@ def run_once(
     offset_seconds: int = 12_600,
     max_open_positions: int | None = None,
     max_volume: float | None = None,
+    shadow: bool | None = None,
 ) -> LiveCycleReport:
     owner = f"{socket.gethostname()}:{os.getpid()}:{uuid4().hex[:8]}"
     started_at = _aware(now) if now is not None else _utcnow()
@@ -879,6 +907,7 @@ def run_once(
                 offset_seconds=offset_seconds,
                 max_open_positions=max_open_positions,
                 max_volume=max_volume,
+                shadow=shadow,
             )
         except Exception:
             logger.exception("live worker cycle failed")
@@ -916,6 +945,7 @@ def run_once(
                 "rejected": report.rejected,
                 "skipped": report.skipped,
                 "errors": report.errors,
+                "shadow_intents": report.shadow_intents,
             },
         )
         return report
@@ -934,6 +964,12 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--offset-seconds", type=int, default=12_600)
     parser.add_argument("--max-open-positions", type=int, default=None)
     parser.add_argument("--max-volume", type=float, default=None)
+    parser.add_argument(
+        "--shadow",
+        action="store_true",
+        default=None,
+        help="observation mode: log intended orders, never send",
+    )
     parser.add_argument("--sync", action="store_true", help="refresh bars via MT5 first")
     parser.add_argument(
         "--log-level",
@@ -946,6 +982,7 @@ def _build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     settings = get_settings()
+    shadow_mode = bool(args.shadow or settings.live_shadow)
     logging.basicConfig(
         level=getattr(logging, args.log_level),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -958,7 +995,7 @@ def main(argv: list[str] | None = None) -> int:
         backup_count=settings.log_backup_count,
         log_name="worker",
     )
-    gate = live_execution_gate(settings)
+    gate = live_execution_gate(settings, shadow=shadow_mode)
     if not gate.allowed:
         print(
             json.dumps(
@@ -992,6 +1029,7 @@ def main(argv: list[str] | None = None) -> int:
                 offset_seconds=args.offset_seconds,
                 max_open_positions=args.max_open_positions,
                 max_volume=args.max_volume,
+                shadow=args.shadow,
             )
             print(json.dumps(asdict(report), ensure_ascii=False, default=str))
             return 0 if report.errors == 0 else 2
@@ -1007,6 +1045,7 @@ def main(argv: list[str] | None = None) -> int:
                 offset_seconds=args.offset_seconds,
                 max_open_positions=args.max_open_positions,
                 max_volume=args.max_volume,
+                shadow=args.shadow,
             )
             print(json.dumps(asdict(report), ensure_ascii=False, default=str))
             time.sleep(args.interval)
