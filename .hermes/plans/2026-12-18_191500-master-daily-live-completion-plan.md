@@ -157,11 +157,13 @@ Paper-first است: worker paper و sync داده بدون تغییر؛ live wor
 ### فاز ۳ — shadow ۲۴ ساعته/مقایسهٔ paper (۵ کار)
 
 **3.1 Shadow/one owner/guard**
+- Done: `--once --shadow` exit 0/status shadow؛ no live orders/trades؛ paper counts unchanged؛ risk_state دمو به 1046.17 اصلاح شد؛ fixed_volume 0.01 و ambiguity sizing اصلاح شد؛ `--sync --shadow` bar فعلی 19:30+03:30 را گرفت و no_signal داد؛ حلقه 24h/60s با `--sync` background است (`logs/shadow-24h.log`).
 - `Do`: `Settings.live_shadow`/`LIVE_SHADOW=true` یا `python -m workers.live_runtime --once --shadow`؛ kill/approval/connection/limits؛ owner/terminal/stop paper؛ shadow بدون send/ledger/exit/reconcile.
 - `Verify`: no broker call/no live order row/no paper write؛ shadow log/guard `shadow_mode`; `--once`/loop; one owner.
 - `Expected`: shadow فقط plan/log؛ 0 send/check/ledger؛ no auto-close; اگر terminal/account نبود exit 2/block.
 
 **3.2 اجرا ۲۴ ساعت/۲N چرخه**
+- Done: حلقه shadow 24h/60s با `--sync` background است؛ latest worker run 1965/status shadow/no_signal/bar 2026-12-18T19:30+03:30؛ live orders/trades 0؛ paper 3/3 بدون تغییر؛ full suite/ruff/compile/checker/web 16/16 سبز.
 - `Do`: shadow را در یک owner/terminal اجرا/keep alive؛ ۲۴ ساعت یا N cycles (تعریف/limit)؛ compare paper؛ unresolved state؛ periodic check; stop after window.
 - `Verify`: counts sends/checks/live ledger 0؛ paper vs shadow signals/orders/size/SL/TP/risk؛ freshness/data gaps؛ no silent drops؛ stop.
 - `Expected`: هیچ send/رکورد live جدید؛ اگر mismatch/unknown/unresolved، تعیین/توقف؛ compare report؛ لاگ/تاریخ.

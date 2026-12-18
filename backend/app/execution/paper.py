@@ -95,7 +95,9 @@ def execute_paper(
         price=signal.price,
         stop_distance=stop_distance,
         contract_size=settings.contract_size,
-        risk_percent=settings.risk_percent,
+        risk_percent=(
+            None if settings.fixed_volume is not None else settings.risk_percent
+        ),
         fixed_volume=settings.fixed_volume,
         volume_min=settings.volume_min,
         volume_max=settings.volume_max,

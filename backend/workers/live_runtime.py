@@ -721,8 +721,12 @@ def run_cycle(
                 price=signal.price,
                 stop_distance=abs(signal.price - signal.stop_loss),
                 contract_size=contract_size,
-                risk_percent=symbol_settings.risk_percent,
-                fixed_volume=symbol_settings.fixed_volume,
+                risk_percent=(
+                                    None
+                                    if symbol_settings.fixed_volume is not None
+                                    else symbol_settings.risk_percent
+                                ),
+                                fixed_volume=symbol_settings.fixed_volume,
                 volume_min=volume_min,
                 volume_max=volume_max,
                 volume_step=volume_step,
