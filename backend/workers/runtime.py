@@ -13,7 +13,6 @@ import json
 import logging
 import os
 import socket
-import time
 import traceback
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -43,6 +42,7 @@ from app.services.worker_lock import acquire_lock, release_lock
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from workers.shutdown import shutdown_requested, sleep_until_stop
 from workers.single_instance import WorkerLock
 
 logger = logging.getLogger("workers.runtime")
@@ -662,7 +662,7 @@ def main(argv: list[str] | None = None) -> int:
 
     logger.info("paper worker loop started (interval=%ss)", args.interval)
     try:
-        while True:
+        while not shutdown_requested():
             report = run_once(
                 equity=args.equity,
                 lock_key=args.lock_key,
@@ -673,7 +673,10 @@ def main(argv: list[str] | None = None) -> int:
                 interval_seconds=args.interval,
             )
             logger.info("cycle: %s", json.dumps(asdict(report), ensure_ascii=False, default=str))
-            time.sleep(args.interval)
+            if sleep_until_stop(args.interval):
+                break
+        logger.info("paper worker stopped: shutdown flag")
+        return 0
     except KeyboardInterrupt:
         logger.info("paper worker stopped")
         return 0

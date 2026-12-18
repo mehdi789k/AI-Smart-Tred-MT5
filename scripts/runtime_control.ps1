@@ -110,6 +110,7 @@ function Start-Api {
 }
 
 function Start-Worker {
+    Remove-ShutdownFlag
     $kinds = Get-WorkerKinds
         if ($kinds.Owners -gt 1) {
             Write-Log "ERROR: multiple worker owners are running (paper=$($kinds.Paper), live=$($kinds.Live), children=$($kinds.Children)); refusing to start a new worker"
@@ -144,6 +145,7 @@ function Start-Worker {
 }
 
 function Start-LiveWorker {
+    Remove-ShutdownFlag
     if (-not (Get-Process -Name terminal64 -ErrorAction SilentlyContinue)) {
         Write-Log 'ERROR: MT5 terminal64 is not running; start the terminal/account first'
         return $false
@@ -158,11 +160,14 @@ function Start-LiveWorker {
         return $false
     }
     $kinds = Get-WorkerKinds
-    if ($kinds.Total -gt 0) {
-        Write-Log "stopping existing worker(s) (paper=$($kinds.Paper), live=$($kinds.Live)) to switch to live"
-        Stop-Worker
-        Start-Sleep -Seconds 1
-    }
+        if ($kinds.Total -gt 0) {
+            Write-Log "stopping existing worker(s) (paper=$($kinds.Paper), live=$($kinds.Live)) to switch to live"
+            if (-not (Stop-Worker)) {
+                Write-Log 'ERROR: could not stop existing worker(s)'
+                return $false
+            }
+            Start-Sleep -Seconds 1
+        }
     Start-RecordedProcess -Name 'LiveWorker' -FilePath $VenvPython `
         -Arguments '-m','workers.live_runtime','--interval','60' `
         -WorkingDirectory (Join-Path $Root 'backend') -StdOut 'live_worker.out' -StdErr 'live_worker.err'
@@ -223,19 +228,64 @@ function Stop-Port {
     }
 }
 
+function New-ShutdownFlag {
+    $runtime = Join-Path $Root 'runtime'
+    if (-not (Test-Path $runtime)) {
+        New-Item -ItemType Directory -Path $runtime | Out-Null
+    }
+    Set-Content -Path (Join-Path $runtime 'shutdown.flag') -Value (Get-Date -Format 'o') -Encoding UTF8
+    Write-Log 'shutdown flag set; workers will finish the current cycle'
+}
+
+function Remove-ShutdownFlag {
+    Remove-Item -Path (Join-Path $Root 'runtime\shutdown.flag') -ErrorAction SilentlyContinue
+}
+
+function Wait-WorkersStopped {
+    param([int]$TimeoutSeconds = 20)
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        if (@(Get-WorkerProcesses).Count -eq 0) {
+            return $true
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    return @(Get-WorkerProcesses).Count -eq 0
+}
+
 function Stop-Worker {
+    param([int]$TimeoutSeconds = 20)
+    New-ShutdownFlag
+    if (Wait-WorkersStopped -TimeoutSeconds $TimeoutSeconds) {
+        Remove-ShutdownFlag
+        Write-Log 'worker stopped gracefully (current cycle committed)'
+        return $true
+    }
     $processes = Get-CimInstance -ClassName Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" -ErrorAction SilentlyContinue
     $targets = @($processes | Where-Object { $_.CommandLine -match 'workers\.(live_)?runtime' })
     foreach ($process in $targets) {
         Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue
-        Write-Log "stopped worker (PID $($process.ProcessId))"
+        Write-Log "force fallback: stopped worker (PID $($process.ProcessId)) after graceful timeout"
     }
+    Remove-ShutdownFlag
+    $remaining = @(Get-WorkerProcesses)
+    if ($remaining.Count -gt 0) {
+        Write-Log "ERROR: worker still running after force fallback ($($remaining.Count))"
+        return $false
+    }
+    Write-Log 'worker stopped after graceful timeout/force fallback'
+    return $true
 }
 
 function Stop-All {
     $oldEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
+        New-ShutdownFlag
+        schtasks /Change /TN $TaskName /DISABLE 2>$null | Out-Null
+        if (-not (Stop-Worker -TimeoutSeconds 20)) {
+            Write-Log 'WARN: worker did not stop gracefully; continuing with port/process cleanup'
+        }
         schtasks /End /TN $TaskName 2>$null | Out-Null
         schtasks /Delete /TN $TaskName /F 2>$null | Out-Null
     } finally {
@@ -243,7 +293,6 @@ function Stop-All {
     }
     Stop-Port -Port 4173
     Stop-Port -Port 8000
-    Stop-Worker
     Start-Sleep -Seconds 1
     $remaining = @()
     if (Test-Port -Port 4173) { $remaining += 'web:4173' }

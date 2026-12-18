@@ -15,7 +15,6 @@ import json
 import logging
 import os
 import socket
-import time
 import traceback
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -57,6 +56,7 @@ from app.services.worker_lock import acquire_lock, release_lock
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from workers.shutdown import shutdown_requested, sleep_until_stop
 from workers.single_instance import WorkerLock
 
 logger = logging.getLogger("workers.live_runtime")
@@ -1095,7 +1095,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if report.errors == 0 else 2
 
         logger.info("live worker loop started (interval=%ss)", args.interval)
-        while True:
+        while not shutdown_requested():
             report = run_once(
                 broker=broker,
                 settings=settings,
@@ -1108,7 +1108,10 @@ def main(argv: list[str] | None = None) -> int:
                 shadow=args.shadow,
             )
             print(json.dumps(asdict(report), ensure_ascii=False, default=str))
-            time.sleep(args.interval)
+            if sleep_until_stop(args.interval):
+                break
+        logger.info("live worker stopped: shutdown flag")
+        return 0
     except KeyboardInterrupt:
         logger.info("live worker stopped")
         return 0
