@@ -18,6 +18,7 @@ from app.services.risk.execution_gate import (
     ExecutionGateError,
     validate_order,
 )
+from app.testing.fakes_live import FakeLiveBroker
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -48,6 +49,11 @@ def _settings(**overrides: object) -> dict[str, object]:
         "fixed_volume": 0.1,
         "risk_percent": None,
         "order_type": "market",
+        "side": "buy",
+        "magic": 20261218,
+        "comment": "live-test",
+        "deviation_points": 20,
+        "max_hold_seconds": 600,
         "timeout_seconds": None,
         "break_even_trigger": None,
         "break_even_amount": None,
@@ -55,7 +61,6 @@ def _settings(**overrides: object) -> dict[str, object]:
         "session_end": "17:00",
         "session_overnight": False,
         "weekdays": [0],
-        "max_hold_seconds": None,
         "allow_short": True,
         "contract_size": 100.0,
         "volume_min": 0.01,
@@ -181,6 +186,7 @@ def test_policy_change_rotates_approval_and_invalidates_old(db) -> None:
         db,
         context=_context(policy_hash=new_policy),
         settings=new_settings,
+        broker=FakeLiveBroker(),
     )
     assert result.approved is True
     assert result.approval_id == approval.id
@@ -208,15 +214,20 @@ def test_noop_save_preserves_binding(db) -> None:
     assert changed_first is True
     assert changed_second is False
     assert second.id == first.id
-    assert get_active_approval(
-        db,
-        account="ACC-1",
-        server="SRV-1",
-        connection_id="conn-1",
-        policy_hash=policy,
-    ) is not None
+    assert (
+        get_active_approval(
+            db,
+            account="ACC-1",
+            server="SRV-1",
+            connection_id="conn-1",
+            policy_hash=policy,
+        )
+        is not None
+    )
 
-    result = execute_live_order(db, context=_context(), settings=_settings())
+    result = execute_live_order(
+        db, context=_context(), settings=_settings(), broker=FakeLiveBroker()
+    )
     assert result.approved is True
 
 

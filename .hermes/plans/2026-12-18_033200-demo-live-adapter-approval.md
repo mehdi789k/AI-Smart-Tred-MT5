@@ -1,7 +1,7 @@
 # پلان: اجرای واقعی روی حساب دمو با adapter سفارش و تأیید
 
 - تاریخ: ۲۰۲۶-۱۲-۱۸
-- وضعیت: پلان؛ فاز ۰/۱ (بکاپ، بررسی حساب، گیت config، adapter و تستهای unit) اجرا شده؛ فاز ۲ به بعد (persistence/execution/worker/approval) کد ندارد و هیچ سفارش دمویی ارسال نشده
+- وضعیت: پلان؛ فاز ۰/۱/۲ (بکاپ، بررسی حساب، گیت config، adapter، persistence و اجرای واقعی با idempotency/همترازی) اجرا شده؛ فاز ۳ (worker) و فاز ۴ (approval CLI) کد ندارد و هیچ سفارش دمویی ارسال نشده
 - دامنه: همان حساب دمو متاتریدر (login 91570948 / LiteFinance-MT5-Demo)؛ نه حساب لایو/سرپروری
 - هدف: یک مسیر واقعی و گیتدار برای سفارش روی دمو، با adapter واقعی MT5، تأیید حساب/سرور/اتصال/پالیسی، همترازی و قفل تلاقی؛ بدون تغییر رفتار paper و بدون ریسک روی حساب غیردمو
 
@@ -30,7 +30,15 @@
 - adapter: `MT5Live` با `check`/`send`/`close`/`history_deals`/`connection_fingerprint` و نگاشت RETCODE؛ ۹ تست unit سبز. محدودیت محیط: این build MT5 `order_close` ندارد و `TradeRequest` یک structseq موقعیتی ۱۷ فیلدی است؛ `close` با یک DEAL و `position` پوزیشن ساخته میشود و نیازمند تأیید integration واقعی است. `10009`/`10010` در نگاشت اضافه شد.
 - تستها: full non-integration suite exit 0؛ `ruff check` پروژه سبز؛ `compileall` سبز.
 - مالکیت/launch: یک child با همان commandline زیر worker دیده میشود و قفل DB چرخهٔ تکراری را میبندد؛ دو PID ظاهری داریم. تغییرات launcher رُتید شد تا diff متمرکز بماند؛ یک-owner تضمین نشده و باید پیش از live در فاز ۲/۳ حل شود.
-- وضعیت ران: `PAPER_ONLY=true` فعال، بدون سفارش live؛ فاز ۲/۳/۴ (persistence، worker، approval) پیادهسازی نشده.
+- وضعیت ران: `PAPER_ONLY=true` فعال، بدون سفارش live؛ فاز ۲ پیادهسازی شده و فاز ۳/۴ (worker/approval) هنوز نیست.
+
+### ۲.۲) فاز ۲ — persistence و اجرای واقعی (تکمیل شد)
+
+- Migration `0020_live_execution`: جدولهای `live_orders`/`live_trades` و ستال اختیاری `order_reconciliations.live_order_id` با FK/ایندکس؛ `request_id`/ticket/deal یکتا؛ `test_migrations` جداول، یکتاییها و upgrade/downgrade را بررسی میکند.
+- `execute_live_order` در `approvals.py` واقعی شد: گیت kill/approval/binding → بررسی unknown قبلی → ساخت request → ثبت `intent` و commit → `broker.check` → `sent` → `broker.send`؛ موفقیت باعث `filled` + `LiveTrade` + رکورد همترازی filled میشود؛ رد بروکر `rejected`؛ timeout/خطای شبکه یا نبود ticket `unknown` و ممنوعیت retry. تکرار `request_id` بدون send دوباره replay میشود و سفارش معلق/نامعلوم retry بسته میشود.
+- `LiveOrderResult` حالا ticket/deal/حجم پرشده/وضعیت واقعی را برمیگرداند و ID ساختگی حذف شد. تابع broker را اختیاری میگیرد؛ در بدون broker مسیر fail-closed (`broker_unavailable`) است. تستها `FakeLiveBroker` را inject میکنند؛ integration واقعی باید worker را به `MT5Live` وصل کند (فاز ۳).
+- تستها: ۱۱ تست جدید `test_live_execution.py` (fill/partial، duplicate، بدون approval، kill switch، mismatch، reject، timeout/exception/retcode، pending/side نامعتبر) سبز؛ تستهای قبلی با fake بهروزرسانی شدند؛ full non-integration suite exit 0؛ ruff/compileall سبز.
+- محدودیت: هنوز worker واقعی و CLI approval نیست؛ `execute_live_order` بدون broker و بدون approval ارسال نمیکند. `PAPER_ONLY=true` فعال است و هیچ سفارش دمویی ارسال نشده.
 
 ## ۳) تصمیمهای پیشنهادی (architectural decisions)
 

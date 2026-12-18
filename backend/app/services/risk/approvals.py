@@ -15,13 +15,22 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.execution.reconcile import kill_switch_active
+from app.execution.live_broker import LiveBroker, LiveOrderRequest
+from app.execution.reconcile import (
+    ReconcileError,
+    assert_reconciliation_allowed,
+    kill_switch_active,
+)
 from app.models import (
     LiveApproval,
     LiveApprovalEvent,
+    LiveOrder,
     LiveOrderAttempt,
+    LiveTrade,
+    OrderReconciliation,
 )
 from app.services.risk.execution_gate import (
     Approval,
@@ -64,6 +73,10 @@ class LiveOrderResult:
     mode: str
     message: str
     approval_id: int
+    broker_ticket: str | None = None
+    deal_id: str | None = None
+    volume_filled: float | None = None
+    status: str = "filled"
 
 
 def compute_policy_hash(settings: dict[str, Any]) -> str:
@@ -286,11 +299,111 @@ def assert_live_allowed(
     return approval
 
 
+def _build_live_request(context: ExecutionContext, settings: dict[str, Any]) -> LiveOrderRequest:
+    side = settings.get("side")
+    if side not in ("buy", "sell"):
+        raise LiveGateError("invalid_settings", "settings.side must be buy or sell")
+    order_type = str(settings.get("order_type", "market"))
+    if order_type != "market":
+        raise LiveGateError("pending_not_supported", "market execution only in this phase")
+    return LiveOrderRequest(
+        strategy_id=context.strategy_id,
+        symbol=context.symbol,
+        side=side,
+        order_type=order_type,
+        volume=context.volume,
+        request_price=context.price,
+        stop_loss=context.stop_loss,
+        take_profit=context.take_profit,
+        magic=int(settings.get("magic") or 0),
+        comment=str(settings.get("comment", "live"))[:31],
+        deviation_points=int(settings.get("deviation_points", 20)),
+    )
+
+
+def _live_request_id(
+    context: ExecutionContext,
+    settings: dict[str, Any],
+    policy_hash: str,
+) -> str:
+    explicit = settings.get("request_id")
+    if isinstance(explicit, str) and explicit.strip():
+        return explicit.strip()[:64]
+    payload = "|".join(
+        [
+            context.account,
+            context.server,
+            context.connection_id,
+            context.policy_hash or "",
+            context.symbol,
+            str(context.strategy_id),
+            str(context.volume),
+            str(context.price),
+            str(context.stop_loss),
+            str(context.take_profit),
+            str(settings.get("side", "")),
+            str(settings.get("order_type", "market")),
+            str(settings.get("magic", 0)),
+            policy_hash,
+        ]
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:64]
+
+
+def _replay(order: LiveOrder, message: str) -> LiveOrderResult:
+    return LiveOrderResult(
+        approved=order.status in ("filled", "closed"),
+        order_id=str(order.id),
+        mode="live",
+        message=message,
+        approval_id=order.approval_id or 0,
+        broker_ticket=order.broker_ticket,
+        deal_id=order.deal_id,
+        volume_filled=order.volume_filled,
+        status=order.status,
+    )
+
+
+def _reject_order(db: Session, order: LiveOrder, code: str, message: str) -> None:
+    order.status = "rejected"
+    order.reject_code = code
+    order.reject_reason = message
+    order.last_error = message
+    db.commit()
+    db.refresh(order)
+
+
+def _mark_unknown(db: Session, order: LiveOrder, message: str) -> None:
+    order.status = "unknown"
+    order.last_error = message
+    db.add(
+        OrderReconciliation(
+            paper_order_id=None,
+            live_order_id=order.id,
+            broker_ref=order.request_id,
+            symbol=order.symbol,
+            strategy_id=order.strategy_id,
+            state="unknown",
+            broker_ticket="",
+            deal_id="",
+            message=message,
+            created_at=_now(),
+        )
+    )
+    db.commit()
+    db.refresh(order)
+
+
+def _int_or_none(value: object) -> int | None:
+    return int(value) if value is not None else None
+
+
 def execute_live_order(
     db: Session,
     *,
     context: ExecutionContext,
     settings: dict[str, Any],
+    broker: LiveBroker | None = None,
 ) -> LiveOrderResult:
     policy_hash = compute_policy_hash(settings)
     if kill_switch_active(db):
@@ -337,6 +450,44 @@ def execute_live_order(
         )
         raise
 
+    if broker is None:
+        _record_attempt(
+            db,
+            context=context,
+            decision="denied",
+            code="broker_unavailable",
+            message="a live broker is required to execute",
+            policy_hash=policy_hash,
+        )
+        raise LiveGateError("broker_unavailable", "a live broker is required to execute")
+
+    try:
+        assert_reconciliation_allowed(db, symbol=context.symbol, strategy_id=context.strategy_id)
+    except ReconcileError as exc:
+        _record_attempt(
+            db,
+            context=context,
+            decision="denied",
+            code=exc.code,
+            message=str(exc),
+            policy_hash=policy_hash,
+        )
+        raise LiveGateError(exc.code, str(exc)) from exc
+
+    try:
+        request = _build_live_request(context, settings)
+    except LiveGateError as exc:
+        _record_attempt(
+            db,
+            context=context,
+            decision="denied",
+            code=exc.code,
+            message=str(exc),
+            policy_hash=policy_hash,
+        )
+        raise
+
+    request_id = _live_request_id(context, settings, policy_hash)
     _record_attempt(
         db,
         context=context,
@@ -345,10 +496,168 @@ def execute_live_order(
         message="live order gated and accepted",
         policy_hash=policy_hash,
     )
+    order = LiveOrder(
+        strategy_id=context.strategy_id,
+        symbol=context.symbol,
+        side=request.side,
+        order_type=request.order_type,
+        volume_requested=request.volume,
+        volume_filled=None,
+        status="intent",
+        request_price=request.request_price,
+        limit_price=None,
+        stop_loss=request.stop_loss,
+        take_profit=request.take_profit,
+        magic=request.magic,
+        comment=request.comment,
+        approval_id=approval.id,
+        connection_id=context.connection_id,
+        policy_hash=policy_hash,
+        request_id=request_id,
+        created_at=_now(),
+    )
+    db.add(order)
+    try:
+        db.flush()
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = db.scalar(select(LiveOrder).where(LiveOrder.request_id == request_id))
+        if existing is None:
+            raise
+        if existing.status in ("filled", "closed", "rejected"):
+            return _replay(existing, f"idempotent replay ({existing.status})")
+        _record_attempt(
+            db,
+            context=context,
+            decision="denied",
+            code="order_unknown_retry_blocked",
+            message=f"existing {existing.status} order {existing.id} requires reconciliation",
+            policy_hash=policy_hash,
+        )
+        raise LiveGateError(
+            "order_unknown_retry_blocked",
+            f"existing {existing.status} order {existing.id} requires reconciliation",
+        ) from None
+
+    check = broker.check(request)
+    if not check.accepted:
+        _reject_order(db, order, check.code, check.message)
+        _record_attempt(
+            db,
+            context=context,
+            decision="denied",
+            code=check.code,
+            message=check.message,
+            policy_hash=policy_hash,
+        )
+        raise LiveGateError(check.code, check.message)
+
+    order.status = "sent"
+    db.commit()
+
+    try:
+        send = broker.send(request)
+    except Exception as exc:  # timeout/network/connection: unknown, never retry blind
+        message = f"{type(exc).__name__}: {exc}"
+        _mark_unknown(db, order, message)
+        _record_attempt(
+            db,
+            context=context,
+            decision="unknown",
+            code="unknown_order",
+            message=message,
+            policy_hash=policy_hash,
+        )
+        raise LiveGateError(
+            "unknown_order", "broker send outcome is unknown; retry blocked"
+        ) from exc
+
+    if not send.accepted:
+        if send.retcode in (10011, 10031) or send.code in ("timeout", "connection"):
+            _mark_unknown(db, order, send.message or send.code)
+            _record_attempt(
+                db,
+                context=context,
+                decision="unknown",
+                code="unknown_order",
+                message=send.message or send.code,
+                policy_hash=policy_hash,
+            )
+            raise LiveGateError("unknown_order", send.message or send.code)
+        _reject_order(db, order, send.code, send.message)
+        _record_attempt(
+            db,
+            context=context,
+            decision="denied",
+            code=send.code,
+            message=send.message,
+            policy_hash=policy_hash,
+        )
+        raise LiveGateError(send.code, send.message)
+
+    if send.order_ticket is None:
+        _mark_unknown(db, order, "broker accepted without a ticket")
+        _record_attempt(
+            db,
+            context=context,
+            decision="unknown",
+            code="unknown_order",
+            message="broker accepted without a ticket",
+            policy_hash=policy_hash,
+        )
+        raise LiveGateError("unknown_order", "broker accepted without a ticket; retry blocked")
+
+    now = _now()
+    order.status = "filled"
+    order.broker_ticket = str(send.order_ticket)
+    order.deal_id = str(send.deal_ticket) if send.deal_ticket is not None else None
+    order.volume_filled = send.volume if send.volume > 0 else request.volume
+    order.filled_at = now
+    order.last_error = ""
+    db.add(
+        LiveTrade(
+            order_id=order.id,
+            strategy_id=context.strategy_id,
+            symbol=context.symbol,
+            side=request.side,
+            volume=order.volume_filled,
+            entry_time=now,
+            entry_price=send.price or request.request_price,
+            stop_loss=request.stop_loss,
+            take_profit=request.take_profit,
+            max_hold_seconds=_int_or_none(settings.get("max_hold_seconds")),
+            contract_size=float(settings.get("contract_size", 1.0)),
+            broker_ticket=order.broker_ticket,
+            deal_id=order.deal_id,
+            status="open",
+            created_at=now,
+        )
+    )
+    db.add(
+        OrderReconciliation(
+            paper_order_id=None,
+            live_order_id=order.id,
+            broker_ref=order.request_id,
+            symbol=context.symbol,
+            strategy_id=context.strategy_id,
+            state="filled",
+            broker_ticket=order.broker_ticket or "",
+            deal_id=order.deal_id or "",
+            message="filled and ticket/deal bound",
+            created_at=now,
+        )
+    )
+    db.commit()
+    db.refresh(order)
     return LiveOrderResult(
         approved=True,
-        order_id=f"live-{approval.id}-{context.symbol}",
+        order_id=str(order.id),
         mode="live",
-        message="live order gated and accepted",
-        approval_id=approval.id,
+        message="live order filled",
+        approval_id=order.approval_id or approval.id,
+        broker_ticket=order.broker_ticket,
+        deal_id=order.deal_id,
+        volume_filled=order.volume_filled,
+        status=order.status,
     )

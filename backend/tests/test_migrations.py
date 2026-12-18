@@ -40,7 +40,22 @@ def test_migrations_create_schema_unique_and_roundtrip(tmp_path: Path) -> None:
         "backtest_runs",
         "backtest_trades",
         "backtest_equity_points",
+        "live_orders",
+        "live_trades",
     } <= tables
+
+    live_order_columns = {column["name"] for column in inspector.get_columns("live_orders")}
+    assert {"request_id", "broker_ticket", "deal_id", "status"} <= live_order_columns
+    assert "uq_live_orders_request_id" in {
+        constraint["name"] for constraint in inspector.get_unique_constraints("live_orders")
+    }
+    assert "uq_live_trades_order_id" in {
+        constraint["name"] for constraint in inspector.get_unique_constraints("live_trades")
+    }
+    reconciliation_columns = {
+        column["name"] for column in inspector.get_columns("order_reconciliations")
+    }
+    assert "live_order_id" in reconciliation_columns
 
     bar_constraints = {
         constraint["name"] for constraint in inspector.get_unique_constraints("bars")
@@ -48,8 +63,7 @@ def test_migrations_create_schema_unique_and_roundtrip(tmp_path: Path) -> None:
     assert "uq_bar_symbol_tf_time" in bar_constraints
 
     version_constraints = {
-        constraint["name"]
-        for constraint in inspector.get_unique_constraints("strategy_versions")
+        constraint["name"] for constraint in inspector.get_unique_constraints("strategy_versions")
     }
     assert "uq_strategy_versions_strategy_version" in version_constraints
 

@@ -25,6 +25,9 @@ class OrderReconciliation(Base):
     paper_order_id: Mapped[int | None] = mapped_column(
         ForeignKey("paper_orders.id", ondelete="SET NULL"), index=True, nullable=True
     )
+    live_order_id: Mapped[int | None] = mapped_column(
+        ForeignKey("live_orders.id", ondelete="SET NULL"), index=True, nullable=True
+    )
     broker_ref: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     symbol: Mapped[str] = mapped_column(String(128), nullable=False)
     strategy_id: Mapped[int] = mapped_column(Integer, nullable=False)

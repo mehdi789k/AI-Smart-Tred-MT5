@@ -24,6 +24,7 @@ from app.services.risk.approvals import (
     save_approval,
 )
 from app.services.risk.execution_gate import ExecutionContext
+from app.testing.fakes_live import FakeLiveBroker
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -54,6 +55,11 @@ def _settings(**overrides: object) -> dict[str, object]:
         "fixed_volume": 0.1,
         "risk_percent": None,
         "order_type": "market",
+        "side": "buy",
+        "magic": 20261218,
+        "comment": "live-test",
+        "deviation_points": 20,
+        "max_hold_seconds": 600,
         "timeout_seconds": None,
         "break_even_trigger": None,
         "break_even_amount": None,
@@ -61,7 +67,6 @@ def _settings(**overrides: object) -> dict[str, object]:
         "session_end": "17:00",
         "session_overnight": False,
         "weekdays": [0],
-        "max_hold_seconds": None,
         "allow_short": True,
         "contract_size": 100.0,
         "volume_min": 0.01,
@@ -198,6 +203,11 @@ def test_kill_switch_blocks_live_order_path(db) -> None:
     assert excinfo.value.code == "kill_switch_active"
 
     set_kill_switch(db, active=False, reason="resume", actor="desk")
-    result = execute_live_order(db, context=context, settings=settings)
+    result = execute_live_order(
+        db,
+        context=context,
+        settings=settings,
+        broker=FakeLiveBroker(),
+    )
     assert result.approved is True
     assert db.get(KillSwitchState, 1) is not None
