@@ -1,7 +1,7 @@
 # پلان: اجرای واقعی روی حساب دمو با adapter سفارش و تأیید
 
 - تاریخ: ۲۰۲۶-۱۲-۱۸
-- وضعیت: پلان؛ فاز ۰/۱/۲/۳/۴/۵/۶ (بکاپ، adapter، persistence/execution، worker زنده و CLI approval، همترازی/نامشخص، داشبورد live/demo) پیادهسازی و تست شده؛ فاز ۷ (پذیرش/rollout دستی) ادامه دارد؛ هیچ سفارش دمویی ارسال نشده
+- وضعیت: پلان؛ فاز ۰/۱/۲/۳/۴/۵/۶ پیادهسازی و تست شده؛ فاز ۷ آغاز شد: shadow mode پیادهسازی/تست شده؛ ۷.۲+ (دستی/خودکار/دِریل/acceptance) باز؛ هیچ سفارش دمویی ارسال نشده
 - دامنه: همان حساب دمو متاتریدر (login 91570948 / LiteFinance-MT5-Demo)؛ نه حساب لایو/سرپروری
 - هدف: یک مسیر واقعی و گیتدار برای سفارش روی دمو، با adapter واقعی MT5، تأیید حساب/سرور/اتصال/پالیسی، همترازی و قفل تلاقی؛ بدون تغییر رفتار paper و بدون ریسک روی حساب غیردمو
 
@@ -17,7 +17,7 @@
 - `ExecutionGate.execute` در `backend/app/services/risk/execution_gate.py:105-120` هم برای حالت live یک ID ساختگی `paper-...` برمیگرداند؛ نمیتواند بهتنهایی مسیر live باشد.
 - زیرساخت تأیید وجود دارد: `LiveApproval`/`LiveApprovalEvent`/`LiveOrderAttempt` (`backend/app/models/live_approval.py`)، `save_approval` (`approvals.py:130`)، `/api/live/approvals` (فقط list/revoke)، kill switch و attempts (`backend/app/api/routes/live.py`). اما **endpoint/CLI ساخت تأیید پیدا نشد**؛ `save_approval` فقط در تستها صدا زده میشود.
 - همترازی فعلی paper-oriented است: `reconcile_order` در `backend/app/execution/reconcile.py` فقط `PaperOrder`/`PaperTrade` را میشناسد؛ مدلها `backend/app/models/paper.py` هستند و جدول live وجود ندارد.
-- تنظیمات `paper_only`/`live_demo`/`live_approval_enabled` در `backend/app/core/config.py:26-28` هستند، اما رانتر آنها را نمیخواند؛ `.env.example` هم `PAPER_ONLY`/`LIVE_APPROVAL_ENABLED` دارد (not `LIVE_DEMO`).
+- تنظیمات `paper_only`/`live_demo`/`live_approval_enabled` در `backend/app/core/config.py:24-28` و `.env.example` هستند و `live_execution_gate`/worker آنها را میخوانند؛ `LIVE_SHADOW`/flag `--shadow` برای مشاهده بدون send اضافه شد.
 - حساب متصل دمو است: login 91570948، server LiteFinance-MT5-Demo، balance=equity=1046.17 USD، 0 پوزیشن/0 سفارش (بررسی read-only). اگر چنین حسابي نبود، گام صفر متوقف میشود.
 - مالکیت ترمینال: `factory.py` یک client per process میسازد و `mt5.initialize` را صدا میزند؛ دو پروسهٔ همزمان روی یک ترمینال پشتیبانیشده نیست. در زمان بررسی دو پروسهٔ worker فعال بودند؛ پیش از live باید یک owner باشد.
 - دو تست روی رفتار استواب وابستهاند: `backend/tests/test_execution_reconcile.py:197-201` و `test_live_gate.py:180+` انتظار `approved`/ID ساختگی دارند؛ پس با پیادهسازی real باید آگاهانه update شوند، نه اینکه تستهای fake را کنار بگذاریم.
@@ -30,7 +30,7 @@
 - adapter: `MT5Live` با `check`/`send`/`close`/`history_deals`/`connection_fingerprint` و نگاشت RETCODE؛ ۹ تست unit سبز. محدودیت محیط: این build MT5 `order_close` ندارد و `TradeRequest` یک structseq موقعیتی ۱۷ فیلدی است؛ `close` با یک DEAL و `position` پوزیشن ساخته میشود و نیازمند تأیید integration واقعی است. `10009`/`10010` در نگاشت اضافه شد.
 - تستها: full non-integration suite exit 0؛ `ruff check` پروژه سبز؛ `compileall` سبز.
 - مالکیت/launch: launcher حالا owner/child را جدا میکند: parent/child با همان commandline یک owner شمرده میشود، root دوم `FAIL`/exit 3 میدهد؛ `WorkerLock` نامحصور Windows هم process دوم را با exit 3 رد میکند. `--start-live` پیش از قطع paper، ترمینال و live gate را بررسی میکند؛ `--status` فقط با API/web و دقیقاً یک owner exit 0. تست واقعی: start/status 0 (1 owner+1 child)، duplicate root → status/start 3، second `--once` → 3، stop/status 3؛ migration 0021 روی Postgres با backup `20261218T031802Z-6123d6a1` (sha b977830d…) اجرا و head 0021؛ `--check` stopped/running exit 0 (terminal missing WARN). remaining: live start با `PAPER_ONLY=true`/بدون terminal و live order integration انجام نشده.
-- وضعیت ران: `PAPER_ONLY=true` فعال، بدون سفارش live؛ فاز ۰/۱/۲/۳/۴/۵/۶ پیادهسازی/تست شده (p0-2/p3-1/p5/p6 بسته)، migration 0021 روی Postgres با backup اعمال شده، `--check` stopped/running exit 0؛ فاز ۷ (پذیرش/rollout دستی) ادامه دارد.
+- وضعیت ران: `PAPER_ONLY=true` فعال، بدون سفارش live؛ فاز ۰/۱/۲/۳/۴/۵/۶ پیادهسازی/تست شده (p0-2/p3-1/p5/p6 بسته)، shadow mode با تست سبز، migration 0021 روی Postgres با backup اعمال شده، `--check` stopped/running exit 0؛ ۷.۲+ (دستی/خودکار/دِریل/acceptance) باز.
 
 ### ۲.۲) فاز ۲ — persistence و اجرای واقعی (تکمیل شد)
 
@@ -67,7 +67,7 @@
 - **0.1** بکاپ DB و یادداشت وضعیت paper فعلی؛ استفاده از اسکریپت بکاپ موجود. شاهد: فایل بکاپ با timestamp و exit 0.
 - **0.2** یکپارچهسازی مالک ترمینال: `--stop`، سپس `--start` یک worker؛ تأیید `workers: 1` و `--status` all running. تکمیل شد: start → 0، status `[OK] ... (1 owner, 1 child)` → 0، duplicate root → status/start 3، second `--once` → 3، stop → 0/status 3؛ migration 0021 با backup و head؛ `--check` stopped/running 0 (terminal missing WARN). integration live باز است.
 - **0.3** تأیید حساب دمو و حالت netting/hedging و filling modes با `MT5Real.account_info`/`symbol_info`؛ لاگ login/server/balance/position mode. اگر سرور دمو نیست یا account مطابق approval نیست، متوقف.
-- **0.4** config guards: پیشفرض `PAPER_ONLY=true`/live غیرفعال؛ برای worker live فقط `LIVE_DEMO=true` + `LIVE_APPROVAL_ENABLED=true` + approval active. افزودن `LIVE_DEMO` به `.env.example` و اعمال در `Settings`. تست: ترکیبهای نادر رد شوند.
+- **0.4** config guards: پیشفرض `PAPER_ONLY=true`/live غیرفعال؛ برای worker live فقط `LIVE_DEMO=true` + `LIVE_APPROVAL_ENABLED=true` + approval active. `LIVE_DEMO`/`.env.example`/`Settings`/gate اعمال شده؛ `--shadow`/LIVE_SHADOW حالت مشاهده را بدون send باز میکند. تست: ترکیبهای نادر رد شوند و shadow اجازهٔ observation بدهد. **تکمیل شد:** gate/worker/`.env.example`/تست shadow سبز.
 - **0.5** تعریف سقفهای اولیه پیشنهادی (ثبت در config/ADR): حجم ثابت کوچک (مثلاً 0.01)، حداکثر ۱ پوزیشن به ازای هر نماد/کل، سقف زیان روزانه (مثلاً ۱٪ equity)، حداکثر حجم کلی. مقادیر نهایی با کاربر تأیید شود.
 
 ### فاز ۱ — adapter واقعی (حدود ۱–۲ ساعت)
@@ -128,7 +128,7 @@
 
 ### فاز ۷ — پذیرش دمو و rollout (دستی/۲–۴ ساعت)
 
-- **7.1 Shadow:** live worker با `shadow=true` فقط signal/order موردنظر را log کند و send نکند؛ N چرخه/۲۴ ساعت؛ مقایسه با paper؛ شاهد: هیچ order بروکر/DB live تغییری نکرده.
+- **7.1 Shadow:** live worker با `shadow=true` فقط signal/order موردنظر را log کند و send نکند؛ N چرخه/۲۴ ساعت؛ مقایسه با paper؛ شاهد: هیچ order بروکر/DB live تغییری نکرده. **shadow mode پیادهسازی/تست شد:** `Settings.live_shadow`/`.env.example`/CLI `--shadow`، gate اختصاصی `shadow_mode`، حذف resolution/exits در shadow و لاگ `shadow_order_planned`؛ ۲ تست `test_runtime_live.py` (بدون send/check/ledger و gate) سبز؛ full suite/ruff/compile سبز. با این حال ۲۴ ساعت مشاهده/مقایسهٔ paper و اجرای واقعی shadow دستی/مانوال است؛ ۷.۲+ باز.
 - **7.2 یک سفارش دستی:** حجم کوچک (مثلاً 0.01) با تأیید صریح؛ `order_check`/send؛ شاهد ticket/position/SL/TP در MT5 و رکورد live/trade در DB؛ سپس manual close و تأیید flat. اگر mismatch، توقف و تحقیق.
 - **7.3 خودکار کوچک:** فقط یک نماد/TF، حجم ثابت کوچک، حداکثر ۱ پوزیشن، سقف زیان روزانه؛ اجرا و پایش؛ تست kill switch/revoke.
 - **7.4 drills:** reject حجم نامعتبر، timeout/unknown (شبیهسازی)، revoke approval، kill switch؛ بررسی نبود send تکراری و بستن/flat در صورت نیاز.
@@ -150,6 +150,7 @@ cd backend && ..\.venv\Scripts\python.exe -m alembic -c alembic.ini upgrade head
 cd .. && npm run build --prefix web && npm test --prefix web
 .venv/Scripts/python.exe -m pytest backend/tests/test_live_resolution.py -q
 .venv/Scripts/python.exe -m pytest backend/tests/test_live_dashboard.py -q
+.venv/Scripts/python.exe -m pytest backend/tests/test_runtime_live.py -q
 .venv/Scripts/python.exe scripts/resolve_live.py --all --actor desk --reason "smoke"
 npm test --prefix web
 npm run build --prefix web
