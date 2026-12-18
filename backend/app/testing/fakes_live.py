@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime
 
-from app.adapters.mt5_client import AccountInfo, PositionInfo, SymbolInfo
+from app.adapters.mt5_client import AccountInfo, DealInfo, OrderInfo, PositionInfo, SymbolInfo
 from app.execution.live_broker import (
     LiveCheckResult,
     LiveOrderRequest,
@@ -22,9 +22,14 @@ class FakeLiveBroker:
         send_exception: Exception | None = None,
         echo_request: bool = False,
         equity: float = 10_000.0,
+        positions: list[PositionInfo] | None = None,
+        deals: list[DealInfo] | None = None,
+        orders: list[OrderInfo] | None = None,
     ) -> None:
         self.checks: list[LiveOrderRequest] = []
         self.sends: list[LiveOrderRequest] = []
+        self.close_calls: list[tuple[int, float]] = []
+        self.history_calls: list[object] = []
         self.check_result = LiveCheckResult(
             accepted=check_accepted,
             retcode=10009 if check_accepted else 10006,
@@ -44,7 +49,9 @@ class FakeLiveBroker:
         self.send_exception = send_exception
         self.echo_request = echo_request
         self.equity = equity
-        self._positions: list[PositionInfo] = []
+        self._positions = list(positions or [])
+        self._deals = list(deals or [])
+        self._orders = list(orders or [])
         self._next_position_ticket = 7001
         self._next_close_ticket = 8001
 
@@ -85,10 +92,13 @@ class FakeLiveBroker:
             self._positions[index] = replace(position, current_price=float(price))
 
     def orders(self, symbol: str | None = None) -> list:
-        return []
+        if symbol is None:
+            return list(self._orders)
+        return [order for order in self._orders if order.symbol == symbol]
 
     def history_deals(self, start: datetime) -> list:
-        return []
+        self.history_calls.append(start)
+        return [deal for deal in self._deals if deal.time >= start]
 
     def check(self, request: LiveOrderRequest) -> LiveCheckResult:
         self.checks.append(request)
@@ -128,6 +138,7 @@ class FakeLiveBroker:
         return result
 
     def close(self, ticket: int, volume: float) -> LiveSendResult:
+        self.close_calls.append((ticket, volume))
         for index, position in enumerate(self._positions):
             if position.ticket == ticket and abs(position.volume - volume) < 1e-12:
                 self._positions.pop(index)

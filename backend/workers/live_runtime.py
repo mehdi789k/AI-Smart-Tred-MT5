@@ -40,6 +40,7 @@ from app.models import (
 )
 from app.services.backtest.engine import BacktestBar
 from app.services.ingest import ingest_bars
+from app.services.live_resolution import resolve_live_state
 from app.services.risk.approvals import (
     LiveGateError,
     compute_policy_hash,
@@ -95,6 +96,9 @@ class LiveCycleReport:
     errors: int = 0
     equity: float | None = None
     open_positions: int = 0
+    resolved_orders: int = 0
+    resolved_trades: int = 0
+    resolution_errors: int = 0
     details: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -416,10 +420,31 @@ def run_cycle(
         report.details.append({"reason": "kill_switch_active"})
         return report
 
+    resolution = resolve_live_state(
+        db,
+        broker=broker,
+        actor="live-runtime",
+        reason="cycle reconciliation",
+        now=now,
+    )
+    report.resolved_orders = resolution["orders"]
+    report.resolved_trades = resolution["trades"]
+    report.resolution_errors = resolution["errors"]
+    report.errors += resolution["errors"]
+    if resolution["orders"] or resolution["trades"]:
+        report.details.append(
+            {
+                "reason": "live_reconciliation",
+                "orders": resolution["orders"],
+                "trades": resolution["trades"],
+                "errors": resolution["errors"],
+            }
+        )
     closed_exits, exit_errors = _close_open_exits(db, broker, now)
     report.errors += exit_errors
     if closed_exits:
         report.details.append({"reason": "exits_closed", "count": closed_exits})
+
     equity = float(broker.account().equity)
     report.equity = equity
 
