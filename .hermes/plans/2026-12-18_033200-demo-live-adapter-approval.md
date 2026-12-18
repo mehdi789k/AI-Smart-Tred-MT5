@@ -1,7 +1,7 @@
 # پلان: اجرای واقعی روی حساب دمو با adapter سفارش و تأیید
 
 - تاریخ: ۲۰۲۶-۱۲-۱۸
-- وضعیت: پلان؛ فاز ۰/۱/۲/۳/۴/۵ (بکاپ، adapter، persistence/execution، worker زنده و CLI approval، همترازی/نامشخص) پیادهسازی و تست شده؛ فاز ۶ (داشبورد live/demo) ادامه دارد؛ هیچ سفارش دمویی ارسال نشده
+- وضعیت: پلان؛ فاز ۰/۱/۲/۳/۴/۵/۶ (بکاپ، adapter، persistence/execution، worker زنده و CLI approval، همترازی/نامشخص، داشبورد live/demo) پیادهسازی و تست شده؛ فاز ۷ (پذیرش/rollout دستی) ادامه دارد؛ هیچ سفارش دمویی ارسال نشده
 - دامنه: همان حساب دمو متاتریدر (login 91570948 / LiteFinance-MT5-Demo)؛ نه حساب لایو/سرپروری
 - هدف: یک مسیر واقعی و گیتدار برای سفارش روی دمو، با adapter واقعی MT5، تأیید حساب/سرور/اتصال/پالیسی، همترازی و قفل تلاقی؛ بدون تغییر رفتار paper و بدون ریسک روی حساب غیردمو
 
@@ -30,7 +30,7 @@
 - adapter: `MT5Live` با `check`/`send`/`close`/`history_deals`/`connection_fingerprint` و نگاشت RETCODE؛ ۹ تست unit سبز. محدودیت محیط: این build MT5 `order_close` ندارد و `TradeRequest` یک structseq موقعیتی ۱۷ فیلدی است؛ `close` با یک DEAL و `position` پوزیشن ساخته میشود و نیازمند تأیید integration واقعی است. `10009`/`10010` در نگاشت اضافه شد.
 - تستها: full non-integration suite exit 0؛ `ruff check` پروژه سبز؛ `compileall` سبز.
 - مالکیت/launch: launcher حالا owner/child را جدا میکند: parent/child با همان commandline یک owner شمرده میشود، root دوم `FAIL`/exit 3 میدهد؛ `WorkerLock` نامحصور Windows هم process دوم را با exit 3 رد میکند. `--start-live` پیش از قطع paper، ترمینال و live gate را بررسی میکند؛ `--status` فقط با API/web و دقیقاً یک owner exit 0. تست واقعی: start/status 0 (1 owner+1 child)، duplicate root → status/start 3، second `--once` → 3، stop/status 3؛ migration 0021 روی Postgres با backup `20261218T031802Z-6123d6a1` (sha b977830d…) اجرا و head 0021؛ `--check` stopped/running exit 0 (terminal missing WARN). remaining: live start با `PAPER_ONLY=true`/بدون terminal و live order integration انجام نشده.
-- وضعیت ران: `PAPER_ONLY=true` فعال، بدون سفارش live؛ فاز ۰/۱/۲/۳/۴/۵ پیادهسازی/تست شده (p0-2/p3-1/p5 بسته)، migration 0021 روی Postgres با backup اعمال شده، `--check` stopped/running exit 0؛ فاز ۶ (داشبورد live/demo) ادامه دارد.
+- وضعیت ران: `PAPER_ONLY=true` فعال، بدون سفارش live؛ فاز ۰/۱/۲/۳/۴/۵/۶ پیادهسازی/تست شده (p0-2/p3-1/p5/p6 بسته)، migration 0021 روی Postgres با backup اعمال شده، `--check` stopped/running exit 0؛ فاز ۷ (پذیرش/rollout دستی) ادامه دارد.
 
 ### ۲.۲) فاز ۲ — persistence و اجرای واقعی (تکمیل شد)
 
@@ -117,13 +117,14 @@
 - **5.1** resolution job: lookup بروکر بر اساس magic/comment/زمان/نماد؛ یک deal/order → bind ticket/deal و filled/rejected/cancelled؛ چند نتیجه → ambiguous/unknown؛ هیچ چیزی را حدس نزن. **تکمیل شد:** `app/services/live_resolution.py` با `resolve_live_order`/`resolve_live_trade`/`resolve_live_state`؛ position/deal، pending order، ambiguous، partial و no-fill را تفکیک میکند.
 - **5.2** timeout/خطای شبکه → `unknown` + block retry برای symbol/strategy تا manual/자동 resolve؛ CLI resolution با دلیل و actor. **تکمیل شد:** `scripts/resolve_live.py --all/--order-id/--trade-id` (فقط خواندن/بهروزرسانی دفتر، بدون send) و فراخوانی هر cycle پیش از exits در `live_runtime.run_cycle`؛ `unknown`/pending/ambiguous retry را بسته میکند.
 - **5.3** تستها: timeout→unknown→resolve بدون send دوباره؛ already_closed دوباره بسته نشود؛ partial fill حجم درست. **تکمیل شد:** ۸ تست `test_live_resolution.py` (fill/position+deal، partial، no-fill، pending، broker-side close، ambiguous، already_closed، full state) سبز؛ full suite/ruff/compile سبز؛ CLI smoke `--all` با 0 order/0 trade و exit 0 بدون هیچ send.
-- محدودیت: فاز ۶ (داشبورد live/demo) و integration سفارش زنده/دستی هنوز باز است؛ resolution دفتر را همتراز میکند اما پوزیشن/سفارش بروکر را به داشبورد نمیرود.
+- محدودیت: فاز ۷ (پذیرش/rollout/integration سفارش زنده/دستی) باز است؛ فاز ۶ بسته؛ resolution دفتر را همتراز میکند و داشبورد از جداول live میخواند، اما پوزیشن/سفارش بروکر را به داشبورد نمیرود.
 
-### فاز ۶ — مشاهده/داشبورد (حدود ۴۵ دقیقه، اختیاری ولی توصیهشده)
+### فاز ۶ — مشاهده/داشبورد (تکمیل شد)
 
-- **6.1** endpoint/status از جدولهای live (positions/orders/approval/kill switch) بدون تماس مستقیم MT5 از API؛ worker snapshot/state را بنویسد.
-- **6.2** کارت داشبورد با برچسب «live/demo» و تمایز از paper؛ اگر scope نشد، دستکم صفحهٔ ops/logs.
-- **6.3** تست/build اگر UI تغییر کند.
+- **6.1** endpoint/status از جدولهای live (orders/trades/approvals/kill switch) بدون تماس مستقیم MT5 از API؛ worker snapshot/state را بنویسد. **تکمیل شد:** `GET /api/live/dashboard` فقط-read-only؛ counts/alerts/orders/trades/approvals/kill switch؛ بدون MT5/ارسال؛ ۳ تست backend.
+- **6.2** کارت داشبورد با برچسب «live/demo» و تمایز از paper؛ اگر scope نشد، دستکم صفحهٔ ops/logs. **تکمیل شد:** صفحهٔ `/live-dashboard` + route/nav، برچسب live/demo، هشدارها/کارتها/جدول سفارش/معامله/تأیید و لینک به گیت زنده؛ paper جدا و صریح.
+- **6.3** تست/build اگر UI تغییر کند. **تکمیل شد:** full backend suite exit 0، web 16/16 و build سبز، ruff/compile/checker سبز؛ localStorage shim در setup برای محیط تست؛ هیچ سفارش/تغییر paper نبود.
+- محدودیت: فاز ۷ (پذیرش/rollout/integration سفارش زنده/دستی) باز است؛ dashboard دفتر را نشان میدهد، نه وضعیت لحظهای بروکر.
 
 ### فاز ۷ — پذیرش دمو و rollout (دستی/۲–۴ ساعت)
 
@@ -148,7 +149,10 @@ ruff check ml backend/app backend/tests backend/migrations scoring.py scoring_se
 cd backend && ..\.venv\Scripts\python.exe -m alembic -c alembic.ini upgrade head && ..\.venv\Scripts\python.exe -m alembic -c alembic.ini current
 cd .. && npm run build --prefix web && npm test --prefix web
 .venv/Scripts/python.exe -m pytest backend/tests/test_live_resolution.py -q
+.venv/Scripts/python.exe -m pytest backend/tests/test_live_dashboard.py -q
 .venv/Scripts/python.exe scripts/resolve_live.py --all --actor desk --reason "smoke"
+npm test --prefix web
+npm run build --prefix web
 ```
 Expected: exit 0؛ تستهای جدید سبز؛ alembic head؛ build/test سبز. برای integration دمو، اسکریپت جدا با `--dry-run` اول و `--send-one` با `--confirm DEMO-LIVE`؛ خروجی باید ticket/volume/SL/TP/position و status DB را نشان دهد.
 
