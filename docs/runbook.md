@@ -1,7 +1,7 @@
 # Runbook (P0/P1/P2-T1/P2-T2/P2-T3/P2-T4/P2-T5/P3-T1/P3-T2/P3-T3/P3-T4/P4-T1/P4-T2/P4-T3/P4-T4/P5-T1/P5-T2/P5-T3/P5-T4/P5-T5/P5-T6/P6-T1/P6-T2/P6-T3/P7-T1/P7-T2/P7-T3/P7-T4/P7-T5/P7-T6/P7-T7/P8-T1/P8-T2/P8-T3/P8-T4/P8-T5/P9-T1/P9-T2/P9-T3/P9-T4/P9-T5/P9-T6/P9-T7/P9-T8/P9-T9/P9-T10)
 
-- **تاریخ:** ۲۰۲۶-۱۲-۱۴
-- **وضعیت:** P0 foundation، P1 (schema/whitelist/ingest/sync API)، P2-T1 (backtest engine بدون lookahead)، P2-T2 (contract size/هزینه)، P2-T3 (registry/استراتژیهای بومی)، P2-T4 (API استراتژی/نسخهها)، P2-T5 (پایداری اجرای بکتست)، P3-T1 (متریکهای بکتست)، P3-T2 (خروجی CSV/JSON)، P3-T3 (حذف اجرا)، P3-T4 (بهینهسازی walk-forward)، P4-T1 (گیت ریسک)، P4-T2 (گیت اجرا)، P4-T3 (کد استراتژی: upload/download/diff) و P4-T4 (امنیت/opt-in/audit) تکمیل شد؛ P5-T1 (ویژگی/برچسب/سپلیت بدون لوور)، P5-T2 (آموزش/متریک/artifact با سقف حجم)، P5-T3 (ثبت مدل/promotion/یکتایی) و P5-T4 (worker زمانبندیشده/Idempotent با قفل) و P5-T5 (استنتاج/provenance روی تصمیم) و P5-T6 (مقایسهٔ OOS/ML value) و P6-T1 (موتور امتیاز) و P6-T2 (snapshot/تغییر وزن با audit) و P6-T3 (تفکیک/شفافیت استراتژی و ML) و P7-T1 (سایز ریسک با contract size) و P7-T2 (ریزش روزانه/کل با audit) و P7-T3 (تنظیمات نماد) و P7-T4 (ماشین حالت paper) و P7-T5 (گیت approval زنده) و P7-T6 (kill switch/همترازی) و P7-T7 (E2E paper) و P8-T1 (اسکلت داشبورد/احراز)، P8-T2 (overview/چارت/پوزیشن/سفارش) و P8-T3 (استراتژی/کد/بکتست/بهینه‌سازی) و P8-T4 (مدل‌ها/ریسک) هم تکمیل شد؛ هیچ کد ترید/اجرا زنده‌ای نیست؛ پیش‌فرض paper-only.
+- **تاریخ:** ۲۰۲۶-۱۲-۱۸ (بهروزرسانی زنده/دمو)؛ نسخهٔ اصلی ۲۰۲۶-۱۲-۱۴
+- **وضعیت:** P0–P9 کد/تست/مستندات/مigration 0021/داشبورد/ML/backtest/auth/بکاپ staging دارد؛ اما هیچ سفارش دمویی/لایو ارسال نشده. `scripts/send_live_demo.py` و gate live/approval/resolution/shadow کد/تست دارند؛ `PAPER_ONLY=false/LIVE_DEMO=true/LIVE_APPROVAL_ENABLED=true/LIVE_SHADOW=false` در `.env` محلی است، ولی `live_approvals=0` و tuple سفارش (symbol/side/volume/SL/TP/strategy/magic/request-id) موجود نیست. گیت جدید side-aware SL/TP و volume min/max/step اضافه شد (commit 8939f79). Manual sender SL/TP الزامی و `--send-one --confirm DEMO-LIVE` است؛ close/flat/integration real/acceptance/24h shadow/auto کوچک و launcher reboot/elevated/graceful/production restore/offsite ناتمام/نامعین. هیچ ادعای live/acceptance بدون evidence نباشد.
 - **مرجع:** `docs/architecture.md`، `docs/adr/0001-mt5-adapter.md`، پلن.
 
 ## ۱. وضعیت فعلی/چکلیست آنی
@@ -143,7 +143,7 @@ curl "http://127.0.0.1:8000/api/data/status?symbol=EURUSD&timeframe=M1"
 - هر timeout/خطای شبکه = unknown؛ همترازی قبل از failed/retry کور. برای حل همان وضعیت از `scripts/resolve_live.py --all --actor <actor> --reason "<reason>"` استفاده کن (فقط positions/orders/history و بهروزرسانی دفتر؛ بدون send). `--order-id/--trade-id` برای یک رکورد؛ exit 2 برای MT5 ناموجود/ambiguous/pending/unknown/partial که نیاز به تعیین دستی دارد. worker هر cycle پیش از exits این کار را انجام میدهد. داشبورد `/live-dashboard` فقط از جداول live میخواند، بدون MT5/ارسال؛ paper جدا است.
 - shadow: `cd backend && ..\.venv\Scripts\python.exe -m workers.live_runtime --once --shadow` (یا `LIVE_SHADOW=true` در loop) سیگنال/سفارشِ موردنظر را log میکند ولی send نمیکند و رکورد live جدید نمیسازد؛ برای مقایسهٔ ۲۴ ساعته/manual با paper است، نه جایگزین acceptance. اگر ترمینال/حساب در دسترس نباشد exit 2 میدهد.
 - rollout/rollback/approval: `docs/live-rollout-and-rollback.md` شامل ADR، checklist تأیید، rollback و محدودیتها؛ live demo فقط با approval فعال/terminal/limits و تأیید صریح.
-- manual order: `python scripts/send_live_demo.py --symbol XAUUSD_l --side buy --volume 0.01 ...` ابتدا dry-run (بدون broker/DB write)؛ برای send واقعی `--send-one --confirm DEMO-LIVE` با approval فعال/terminal owner؛ خروجی ticket/deal/position را نشان میدهد و auto-close/retry ندارد؛ close/flat بعدی با تأیید انسانی.
+- manual order: `python scripts/send_live_demo.py --symbol XAUUSD_l --side buy --volume 0.01 --sl <SL> --tp <TP> ...` ابتدا dry-run (بدون broker/DB write)؛ برای send واقعی `--send-one --confirm DEMO-LIVE` با approval فعال/terminal/owner؛ SL/TP الزامی است و gate side-aware/volume min/max/step قبل از broker بررسی میکند؛ خروجی ticket/deal/position/SL/TP را نشان میدهد و auto-close/retry ندارد؛ close/flat بعدی با تأیید انسانی.
 - بکاپ/رستور production فقط staging/validate/تأیید/انسان.
 - تغییر رفتار/گیت/تست/ریسک با تست/مرور/commit جدا؛ سبز جعلی/حذف gate ممنوع.
 
@@ -153,9 +153,9 @@ curl "http://127.0.0.1:8000/api/data/status?symbol=EURUSD&timeframe=M1"
 - دستورها/مسیرها با محیط واقعی (Python/DB/MT5/port) تطبیق داده شود؛ تاریخ/نسخه/اختیارها تصریح.
 - قبل از live: go-live checklist (paper مدت/OOS/ریسک/بکاپ/restore/لاگ/approval)؛ ناکافی => paper/disabled.
 
-## ۱۳. وضعیت نهایی (۲۰۲۶-۱۲-۱۶)
+## ۱۳. وضعیت نهایی (۲۰۲۶-۱۲-۱۸)
 
-- Backend: **205 passed**؛ `ruff`/`compileall` سبز؛ web build سبز و **12/12** smoke سبز؛ `check_hermes_project.py` سبز (lesson status اصلاح شد).
-- پلن P0-P10 بسته شد؛ hardening T3.5 (worker paper + 0017 lock + 5 تست)، T3.6/T6 (bat/helper، start/check/stop/guide، install) انجام شد. اجرای واقعی worker یک paper buy ثبت کرد و cycle دوم با `position_open` skip شد؛ sync با شکاف پنجرهٔ H1 هشدار داد و worker از DB جلو رفت.
-- ناتمام: T4.1 backup/restore PostgreSQL، T4.2 پایش/هشدار، T5.1/T5.2 E2E مرورگر/گزارش نهایی، integration واقعی MT5/Postgres، restore production، ثبت Task Scheduler با elevation (در شل غیرمجاز access denied). live order/restore production انجام نشده.
-- هیچ ترید زنده/restore تولیدی/تغییر داده در install انجام نشده؛ تست‌ها hermetic/FakeMT5؛ bat `--check/--start/--stop/--guide` exit 0 (سرویس‌های ایستا WARN) و `--install` exit 0 با هشدار task registration.
+- Backend: **full non-integration suite سبز** (قبل از 8939f79: 220+؛ بعد از افزودن تستها شمارش خروجی را ثبت کن)؛ `ruff`/`compileall`/checker سبز؛ web build/test 16/16 سبز؛ `check_hermes_project.py` سبز.
+- پلان P0–P9/مigration 0021/داشبورد/ML/backtest/auth/بکاپ staging/لانچر check/start/stop/guide/backup-restore staging تکمیل/تست شده؛ live execution/approval/resolution/shadow/manual sender با fake و gate side/volume اضافه شده (commit 8939f79).
+- ناتمام/نامعین: approval/order tuple/سفارش دمو واقعی/close/flat integration real/24h shadow/auto کوچک/acceptance/launcher reboot/elevated/graceful/production restore/offsite/encryption/دادهٔ لحظهای بروکر در داشبورد. هیچ live order/restore production/تغییر production انجام نشده.
+- هیچ ترید زنده/restore تولیدی/تغییر داده در install/QA انجام نشده؛ تستها hermetic/FakeMT5؛ `--check/--start/--stop/--open/--status`/duplicate owner تست شدند؛ `--install --no-register` exit 0 و `--install` بدون elevation exit 5 (install موفق/ثبت ناموفق). graceful shutdown/reboot/elevated/Task Scheduler با reboot ثبت نشده.

@@ -1,6 +1,6 @@
 # راهاندازی ویندوز / فایل اجرایی
 
-این سند برای میزبان ویندوزی ۱۱ استفاده میشود. پیشفرض **paper-only** است؛ کد سفارش زنده (`order_send`) در این نسخه وجود ندارد. هیچ رسویی/رمزی در bat/گیت/لاگ نوشته نمیشود.
+این سند برای میزبان ویندوزی ۱۱ استفاده میشود. پیشفرض **paper-only** است؛ کد live execution/manual sender و gate وجود دارد، اما هیچ سفارش دمویی/لایو ارسال نشده و approval/order tuple موجود نیست. هیچ راز/رمزی در bat/گیت/لاگ نوشته نمیشود.
 
 ## فایل اجرایی
 
@@ -62,7 +62,7 @@ exit codes: `0` موفق، `2` پیش‌نیاز/مشکل check/install/update،
 
 - `.env` در `.gitignore` است؛ رمز/کلید در bat/log/فرانت نباشد. اگر رزویی در تاریخچه/لاگ رد شد، rotate کنید.
 - بکاپ/restore PostgreSQL staging پیاده شده (T4.1): `pg_dump` custom + manifest/SHA/retention + restore staging/validation؛ production 403، non-Postgres 422؛ `scripts/manual_backup_restore_check.py` برای درس واقعی؛ restore production/offsite/encryption خارج از scope؛ هیچ restore production انجام نشده. آخرین بکاپ قبل از پاکسازی یک ردیف تست `/ready` 503 در `api_errors` را داشت؛ بعداً در DB واقعی 0 شد؛ اگر بکاپ تمیز لازم است، جدید بساز.
-- Worker paper-only است؛ بدون adapter سفارش زنده، live order ممکن نیست. MT5 sync اختیاری است؛ اگر پنجرهٔ اخیر MT5 H1 شکاف داشته باشد، worker از دادهٔ DB جلو می‌رود و `sync_failed` در لاگ/خلاصه می‌بیند.
+- Worker paper/ worker live/manual sender: paper worker paper است؛ live execution/manual sender/approval/resolution/shadow کد/تست دارند؛ هیچ سفارش دمویی/لایو ارسال نشده. `MT5Live` order_check/order_send/close (با DEAL/position چون build order_close ندارد) دارد؛ close/flat واقعی integration/دستی باقی است. MT5 sync اختیاری است؛ اگر پنجرهٔ اخیر MT5 H1 شکاف داشته باشد، worker از دادهٔ DB جلو می‌رود و `sync_failed` در لاگ/خلاصه می‌بیند.
 - integration واقعی MT5/Postgres و restore production تاکنون ثبت نشده؛ E2E مرورگر: build/test 12/12 و route walk 11 route به `/login` gate بدون 500/blank؛ مسیرهای احراز هویت‌شده/full reload/فرم/login-logout با vault login بسته‌اند (credentials). skip/fail با دلیل، نه سبز جعلی.
 - stop force-kill است؛ graceful shutdown کامل worker/API/web ثبت نشده. cycleها commit‌شده‌اند، پس انتشار دادهٔ نیمه‌کاره در cycle معمولی رخ نمی‌دهد.
 - launcher: `--install --no-register` exit 0، `--install` default/register بدون elevation exit 5 (install موفق، ثبت ناموفق)، `--check`/`--status`/`--start`/`--stop`/`--open` تست شدند؛ `--check` stopped/running exit 0 (terminal missing WARN) و status 3 وقتی stopped؛ owner/child/duplicate root/second `--once`/migration 0021 با backup تست شدند. graceful shutdown/reboot/elevated registration ثبت نشده.
