@@ -17,9 +17,7 @@ class Settings(BaseSettings):
     environment: str = "dev"
     debug: bool = False
 
-    database_url: str = (
-        "postgresql+psycopg://postgres:***@localhost:5432/ai_smart_trading"
-    )
+    database_url: str = "postgresql+psycopg://postgres:***@localhost:5432/ai_smart_trading"
     timezone: str = "Asia/Tehran"
     sql_echo: bool = False
 
@@ -29,6 +27,7 @@ class Settings(BaseSettings):
     live_max_volume: float = 0.01
     live_max_open_positions: int = 1
     live_max_daily_loss_pct: float = 1.0
+    live_max_total_drawdown_pct: float = 10.0
     live_magic: int = 20261218
     custom_strategy_execution_enabled: bool = False
     allow_fake_mt5: bool = False

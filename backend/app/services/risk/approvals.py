@@ -31,6 +31,7 @@ from app.models import (
     LiveOrderAttempt,
     LiveTrade,
     OrderReconciliation,
+    SymbolSettings,
 )
 from app.services.risk.execution_gate import (
     Approval,
@@ -77,6 +78,49 @@ class LiveOrderResult:
     deal_id: str | None = None
     volume_filled: float | None = None
     status: str = "filled"
+
+
+def live_policy_payload(
+    settings: SymbolSettings,
+    *,
+    magic: int,
+    side: str,
+    request_id: str,
+    contract_size: float,
+    volume_min: float,
+    volume_max: float,
+    volume_step: float,
+    max_hold_seconds: int | None,
+) -> dict[str, Any]:
+    """Build the policy-bound settings for one live order.
+
+    Only POLICY_FIELDS participate in the hash; side/magic/request_id are part
+    of the concrete request but do not authorize a different strategy policy.
+    """
+    return {
+        "is_enabled": settings.is_enabled,
+        "fixed_volume": settings.fixed_volume,
+        "risk_percent": settings.risk_percent,
+        "order_type": "market",
+        "timeout_seconds": None,
+        "break_even_trigger": None,
+        "break_even_amount": None,
+        "session_start": settings.session_start,
+        "session_end": settings.session_end,
+        "session_overnight": settings.session_overnight,
+        "weekdays": list(settings.weekdays),
+        "max_hold_seconds": max_hold_seconds,
+        "allow_short": settings.allow_short,
+        "contract_size": float(contract_size),
+        "volume_min": float(volume_min),
+        "volume_max": float(volume_max),
+        "volume_step": float(volume_step),
+        "side": side,
+        "magic": int(magic),
+        "comment": "ai-live",
+        "deviation_points": 20,
+        "request_id": request_id,
+    }
 
 
 def compute_policy_hash(settings: dict[str, Any]) -> str:
@@ -628,6 +672,8 @@ def execute_live_order(
             take_profit=request.take_profit,
             max_hold_seconds=_int_or_none(settings.get("max_hold_seconds")),
             contract_size=float(settings.get("contract_size", 1.0)),
+            magic=request.magic,
+            position_ticket=None,
             broker_ticket=order.broker_ticket,
             deal_id=order.deal_id,
             status="open",

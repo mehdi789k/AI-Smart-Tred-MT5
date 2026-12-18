@@ -67,6 +67,8 @@ class LiveTrade(Base):
     contract_size: Mapped[float] = mapped_column(default=1.0, nullable=False)
     broker_ticket: Mapped[str | None] = mapped_column(String(64), nullable=True)
     deal_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    magic: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    position_ticket: Mapped[str | None] = mapped_column(String(64), nullable=True)
     exit_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     exit_price: Mapped[float | None] = mapped_column(nullable=True)
     bars_held: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

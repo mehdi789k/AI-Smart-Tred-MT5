@@ -20,6 +20,7 @@ if /i "%~1"=="--check" goto CHECK
 if /i "%~1"=="--install" goto INSTALL
 if /i "%~1"=="--register" goto REGISTER
 if /i "%~1"=="--start" goto START
+if /i "%~1"=="--start-live" goto START_LIVE
 if /i "%~1"=="--status" goto STATUS
 if /i "%~1"=="--open" goto OPEN
 if /i "%~1"=="--stop" goto STOP
@@ -41,7 +42,8 @@ echo   run AI Smart MT5.bat --install              install/update and register l
 echo   run AI Smart MT5.bat --install --no-register  install/update without logon registration
 echo   run AI Smart MT5.bat --register             register logon start (needs elevation)
 echo   run AI Smart MT5.bat --check                run diagnostics (exit 0 ok, 2 problems)
-echo   run AI Smart MT5.bat --start                start API, paper worker, and web preview
+echo   run AI Smart MT5.bat --start                start API, paper worker, and web
+echo   run AI Smart MT5.bat --start-live             start live worker (stops paper; requires live config/approval)
 echo   run AI Smart MT5.bat --status               show running state (exit 3 if not all running)
 echo   run AI Smart MT5.bat --open                 start if needed and open http://127.0.0.1:4173
 echo   run AI Smart MT5.bat --stop                 stop all local processes/tasks
@@ -60,6 +62,10 @@ exit /b %ERRORLEVEL%
 
 :START
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\runtime_control.ps1" -Action Start
+exit /b %ERRORLEVEL%
+
+:START_LIVE
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\runtime_control.ps1" -Action StartLiveWorker
 exit /b %ERRORLEVEL%
 
 :STATUS
@@ -109,10 +115,11 @@ echo   4) Stop all
 echo   5) Guide
 echo   6) Status / running state
 echo   7) Open web (start if needed)
+echo   8) Start live worker (stops paper; requires live config/approval)
 echo   0) Exit
 echo.
 set "CHOICE="
-set /p "CHOICE=Choose [0-7]: "
+set /p "CHOICE=Choose [0-8]: "
 if "%CHOICE%"=="1" call :InstallCore & goto MENU
 if "%CHOICE%"=="2" goto CHECK
 if "%CHOICE%"=="3" goto START
@@ -120,6 +127,7 @@ if "%CHOICE%"=="4" goto STOP
 if "%CHOICE%"=="5" goto GUIDE
 if "%CHOICE%"=="6" goto STATUS
 if "%CHOICE%"=="7" goto OPEN
+if "%CHOICE%"=="8" goto START_LIVE
 if "%CHOICE%"=="0" goto END
 echo Invalid choice.
 timeout /t 2 >nul

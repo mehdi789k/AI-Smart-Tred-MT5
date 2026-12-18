@@ -43,6 +43,8 @@ from app.services.worker_lock import acquire_lock, release_lock
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from workers.single_instance import WorkerLock
+
 logger = logging.getLogger("workers.runtime")
 
 TIMEFRAME_SECONDS = {
@@ -67,8 +69,7 @@ class RateSource(Protocol):
         timeframe: str,
         start: datetime,
         end: datetime,
-    ) -> list[Rate]:
-        ...
+    ) -> list[Rate]: ...
 
 
 @dataclass
@@ -354,9 +355,7 @@ def run_cycle(
             # timezone-aware datetimes as naive; normalize the comparison clock.
             exit_now = now
             sample_entry = db.scalar(
-                select(PaperTrade.entry_time)
-                .where(PaperTrade.status == "open")
-                .limit(1)
+                select(PaperTrade.entry_time).where(PaperTrade.status == "open").limit(1)
             )
             if sample_entry is not None and sample_entry.tzinfo is None and now.tzinfo is not None:
                 exit_now = now.replace(tzinfo=None)
@@ -370,9 +369,7 @@ def run_cycle(
             if closed_trades:
                 for trade in closed_trades:
                     equity += float(trade.net_pnl or 0.0)
-                    risk_state.total_peak_equity = max(
-                        risk_state.total_peak_equity, equity
-                    )
+                    risk_state.total_peak_equity = max(risk_state.total_peak_equity, equity)
                 db.commit()
 
             if _open_position_count(db, symbol=strategy.symbol) > 0:
@@ -609,6 +606,22 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _single_instance(func):
+    """Ensure only one paper/live worker loop owns the stack."""
+
+    def wrapper(argv: list[str] | None = None) -> int | None:
+        lock = WorkerLock()
+        if not lock.acquire():
+            print(json.dumps({"status": "error", "reason": "another_worker_running"}))
+            return 3
+        try:
+            return func(argv)
+        finally:
+            lock.release()
+
+    return wrapper
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     settings = get_settings()
@@ -664,6 +677,9 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         logger.info("paper worker stopped")
         return 0
+
+
+main = _single_instance(main)
 
 
 if __name__ == "__main__":

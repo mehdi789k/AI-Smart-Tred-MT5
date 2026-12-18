@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Check', 'Start', 'Stop', 'Install', 'Guide', 'StartApi', 'StartWorker', 'StartWeb', 'StartAll', 'Status', 'Open', 'Register')]
+    [ValidateSet('Check', 'Start', 'Stop', 'Install', 'Guide', 'StartApi', 'StartWorker', 'StartWeb', 'StartAll', 'StartLiveWorker', 'Status', 'Open', 'Register')]
     [string]$Action = 'Check',
     [switch]$Register
 )
@@ -56,14 +56,33 @@ function Start-RecordedProcess {
     )
     $out = Join-Path $Logs $StdOut
     $err = Join-Path $Logs $StdErr
-    Start-Process -FilePath $FilePath -ArgumentList $Arguments -WorkingDirectory $WorkingDirectory `
-        -RedirectStandardOutput $out -RedirectStandardError $err -WindowStyle Hidden | Out-Null
-    Write-Log "started $Name"
+    $process = Start-Process -FilePath $FilePath -ArgumentList $Arguments -WorkingDirectory $WorkingDirectory `
+        -RedirectStandardOutput $out -RedirectStandardError $err -WindowStyle Hidden
+    Write-Log "started $Name (PID $($process.Id))"
 }
 
 function Get-WorkerProcesses {
     $processes = Get-CimInstance -ClassName Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" -ErrorAction SilentlyContinue
-    return @($processes | Where-Object { $_.CommandLine -like '*workers.runtime*' })
+    return @($processes | Where-Object { $_.CommandLine -match 'workers\.(live_)?runtime' })
+}
+
+function Get-WorkerKinds {
+    $processes = Get-WorkerProcesses
+    $workerPids = @($processes | ForEach-Object { [int]$_.ProcessId })
+    $owners = @($processes | Where-Object { $workerPids -notcontains [int]$_.ParentProcessId })
+    $children = @($processes | Where-Object { $workerPids -contains [int]$_.ParentProcessId })
+    $live = @($owners | Where-Object { $_.CommandLine -match 'workers\.live_runtime' })
+    $paper = @($owners | Where-Object {
+            $_.CommandLine -match 'workers\.runtime' -and
+            $_.CommandLine -notmatch 'workers\.live_runtime'
+        })
+    return [pscustomobject]@{
+        Live = $live.Count
+        Paper = $paper.Count
+        Owners = $owners.Count
+        Children = $children.Count
+        Total = $processes.Count
+    }
 }
 
 function Test-WorkerRunning {
@@ -91,34 +110,72 @@ function Start-Api {
 }
 
 function Start-Worker {
-    $workers = @(Get-WorkerProcesses)
-    if ($workers.Count -gt 1) {
-        Write-Log "WARN: $($workers.Count) worker processes detected; keeping the oldest and stopping extras"
-        $workers | Select-Object -Skip 1 | ForEach-Object {
-            Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
-            Write-Log "stopped duplicate worker (PID $($_.ProcessId))"
+    $kinds = Get-WorkerKinds
+        if ($kinds.Owners -gt 1) {
+            Write-Log "ERROR: multiple worker owners are running (paper=$($kinds.Paper), live=$($kinds.Live), children=$($kinds.Children)); refusing to start a new worker"
+            return $false
         }
-    }
-    if ($workers.Count -gt 0) {
-        Write-Log 'worker already running'
-        return $true
-    }
+        if ($kinds.Live -gt 0) {
+            Write-Log 'live worker is running; use --stop or --start-live'
+            return $false
+        }
+        if ($kinds.Paper -gt 0) {
+            Write-Log "paper worker already running (owners=$($kinds.Owners), children=$($kinds.Children))"
+            return $true
+        }
     if (-not (Test-Path $VenvPython)) {
         Write-Log 'ERROR: .venv\Scripts\python.exe not found; run --install first'
         return $false
     }
     Start-RecordedProcess -Name 'Worker' -FilePath $VenvPython `
-        -Arguments '-m workers.runtime --interval 60' `
+        -Arguments '-m','workers.runtime','--interval','60' `
         -WorkingDirectory (Join-Path $Root 'backend') -StdOut 'worker.out' -StdErr 'worker.err'
     $deadline = (Get-Date).AddSeconds(8)
     while ((Get-Date) -lt $deadline) {
-        if (@(Get-WorkerProcesses).Count -gt 0) {
-            Write-Log 'worker running (paper loop; DB lock protects duplicate cycles)'
-            return $true
-        }
+        $kinds = Get-WorkerKinds
+                if ($kinds.Owners -eq 1 -and $kinds.Paper -eq 1) {
+                    Write-Log "paper worker running (1 owner, $($kinds.Children) child; DB lock protects duplicate cycles)"
+                    return $true
+                }
         Start-Sleep -Milliseconds 500
     }
-    Write-Log 'ERROR: worker did not stay running; see logs/worker.err'
+    Write-Log 'ERROR: paper worker did not stay running; see logs/worker.err'
+    return $false
+}
+
+function Start-LiveWorker {
+    if (-not (Get-Process -Name terminal64 -ErrorAction SilentlyContinue)) {
+        Write-Log 'ERROR: MT5 terminal64 is not running; start the terminal/account first'
+        return $false
+    }
+    $check = & $VenvPython -c "import sys; sys.path.insert(0, r'$Root\backend'); from app.core.config import get_settings; from app.services.risk.live_config import live_execution_gate; g=live_execution_gate(get_settings()); print('allowed=' + str(g.allowed).lower() + ' code=' + g.code)" 2>$null
+    if ("$check" -notmatch 'allowed=true') {
+        Write-Log "ERROR: live gate is not allowed: $check"
+        return $false
+    }
+    if (-not (Test-Path $VenvPython)) {
+        Write-Log 'ERROR: .venv\Scripts\python.exe not found; run --install first'
+        return $false
+    }
+    $kinds = Get-WorkerKinds
+    if ($kinds.Total -gt 0) {
+        Write-Log "stopping existing worker(s) (paper=$($kinds.Paper), live=$($kinds.Live)) to switch to live"
+        Stop-Worker
+        Start-Sleep -Seconds 1
+    }
+    Start-RecordedProcess -Name 'LiveWorker' -FilePath $VenvPython `
+        -Arguments '-m','workers.live_runtime','--interval','60' `
+        -WorkingDirectory (Join-Path $Root 'backend') -StdOut 'live_worker.out' -StdErr 'live_worker.err'
+    $deadline = (Get-Date).AddSeconds(10)
+    while ((Get-Date) -lt $deadline) {
+        $kinds = Get-WorkerKinds
+                if ($kinds.Owners -eq 1 -and $kinds.Live -eq 1) {
+                    Write-Log "live worker running (1 owner, $($kinds.Children) child; paper worker stopped)"
+                    return $true
+                }
+        Start-Sleep -Milliseconds 500
+    }
+    Write-Log 'ERROR: live worker did not stay running; see logs/live_worker.err'
     return $false
 }
 
@@ -168,7 +225,7 @@ function Stop-Port {
 
 function Stop-Worker {
     $processes = Get-CimInstance -ClassName Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" -ErrorAction SilentlyContinue
-    $targets = @($processes | Where-Object { $_.CommandLine -like '*workers.runtime*' })
+    $targets = @($processes | Where-Object { $_.CommandLine -match 'workers\.(live_)?runtime' })
     foreach ($process in $targets) {
         Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue
         Write-Log "stopped worker (PID $($process.ProcessId))"
@@ -220,7 +277,11 @@ function Check-All {
     Check-Item 'Python version' ($pyVersion -in @('3.13', '3.14')) "$pyVersion"
     Check-Item 'Node/npm' ([bool](Get-Command npm -ErrorAction SilentlyContinue)) ''
     Check-Item 'PostgreSQL port' (Test-Port -Port 5432) 'localhost:5432'
-    Check-Item 'MT5 terminal' ([bool](Get-Process -Name terminal64 -ErrorAction SilentlyContinue)) 'terminal64.exe'
+    if (Get-Process -Name terminal64 -ErrorAction SilentlyContinue) {
+        Check-Item 'MT5 terminal' $true 'terminal64.exe'
+    } else {
+        Write-Host '[WARN] MT5 terminal64 is not running (needed for live; paper can start)'
+    }
     $oldEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
@@ -246,11 +307,20 @@ function Check-All {
     } else {
         Write-Host '[WARN] Web preview is not running (start with option 3)'
     }
-    if (Test-WorkerRunning) {
-        Write-Host '[OK]   Paper worker is running'
-    } else {
-        Write-Host '[WARN] Paper worker is not running (start with option 3)'
-    }
+    $kinds = Get-WorkerKinds
+        if ($kinds.Owners -gt 1) {
+            Check-Item 'Worker ownership' $false "multiple owners (paper=$($kinds.Paper), live=$($kinds.Live), children=$($kinds.Children))"
+        } elseif ($kinds.Owners -eq 1) {
+            if ($kinds.Live -eq 1) {
+                Check-Item 'Worker' $true "Live worker running (1 owner, $($kinds.Children) child)"
+            } else {
+                Check-Item 'Worker' $true "Paper worker running (1 owner, $($kinds.Children) child)"
+            }
+        } elseif ($kinds.Total -gt 0) {
+            Check-Item 'Worker ownership' $false "orphan worker processes (owners=0, total=$($kinds.Total))"
+        } else {
+            Write-Host '[WARN] No worker is running (start with option 3)'
+        }
     if (Test-Path (Join-Path $Root '.env')) {
         Write-Host '[OK]   .env present'
     } else {
@@ -432,12 +502,23 @@ function Status-All {
         Write-Host '[--]   Web preview is not running (start with option 3 or --start)'
         $ok = $false
     }
-    if (Test-WorkerRunning) {
-        Write-Host '[OK]   Paper worker is running'
-    } else {
-        Write-Host '[--]   Paper worker is not running (start with option 3 or --start)'
-        $ok = $false
-    }
+    $kinds = Get-WorkerKinds
+        if ($kinds.Owners -gt 1) {
+            Write-Host "[FAIL] Multiple worker owners are running (paper=$($kinds.Paper), live=$($kinds.Live), children=$($kinds.Children))"
+            $ok = $false
+        } elseif ($kinds.Owners -eq 1) {
+            if ($kinds.Live -eq 1) {
+                Write-Host "[OK]   Live worker is running (1 owner, $($kinds.Children) child)"
+            } else {
+                Write-Host "[OK]   Paper worker is running (1 owner, $($kinds.Children) child)"
+            }
+        } elseif ($kinds.Total -gt 0) {
+            Write-Host "[FAIL] Orphan worker processes (owners=0, total=$($kinds.Total))"
+            $ok = $false
+        } else {
+            Write-Host '[--]   No worker is running (start with option 3 or --start)'
+            $ok = $false
+        }
     if ($ok) { Write-Log 'status: all running'; return 0 }
     Write-Log 'status: not all running'
     return 3
@@ -465,6 +546,7 @@ switch ($Action) {
     'StartWorker' { if (Start-Worker) { exit 0 } else { exit 3 } }
     'StartWeb' { if (Start-Web) { exit 0 } else { exit 3 } }
     'StartAll' { if (Start-Runtime) { exit 0 } else { exit 3 } }
+    'StartLiveWorker' { if (Start-LiveWorker) { exit 0 } else { exit 3 } }
     'Status' { exit (Status-All) }
     'Open' { exit (Open-Web) }
     'Register' { if (Register-Task) { exit 0 } else { exit 5 } }
