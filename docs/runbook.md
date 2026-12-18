@@ -140,7 +140,7 @@ curl "http://127.0.0.1:8000/api/data/status?symbol=EURUSD&timeframe=M1"
 ## ۱۱. ایمنی/گیتها
 
 - paper-first؛ live فقط با approval/account/connection/policy/kill switch/تأیید سفارش/ریسک/Reconciliation.
-- هر timeout/خطای شبکه = unknown؛ همترازی قبل از failed/retry کور.
+- هر timeout/خطای شبکه = unknown؛ همترازی قبل از failed/retry کور. برای حل همان 상태에서 از `scripts/resolve_live.py --all --actor <actor> --reason "<reason>"` استفاده کن (فقط positions/orders/history و بهروزرسانی دفتر؛ بدون send). `--order-id/--trade-id` برای یک رکورد؛ exit 2 برای MT5 ناموجود/ambiguous/pending/unknown/partial که نیاز به تعیین دستی دارد. worker هر cycle پیش از exits این کار را انجام میدهد.
 - بکاپ/رستور production فقط staging/validate/تأیید/انسان.
 - تغییر رفتار/گیت/تست/ریسک با تست/مرور/commit جدا؛ سبز جعلی/حذف gate ممنوع.
 
