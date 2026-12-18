@@ -1,7 +1,7 @@
 # پلان: اجرای واقعی روی حساب دمو با adapter سفارش و تأیید
 
 - تاریخ: ۲۰۲۶-۱۲-۱۸
-- وضعیت: پلان؛ فاز ۰/۱/۲ (بکاپ، بررسی حساب، گیت config، adapter، persistence و اجرای واقعی با idempotency/همترازی) اجرا شده؛ فاز ۳ (worker) و فاز ۴ (approval CLI) کد ندارد و هیچ سفارش دمویی ارسال نشده
+- وضعیت: پلان؛ فاز ۰/۱/۲/۳/۴ (بکاپ، adapter، persistence/execution، worker زنده و CLI approval) پیادهسازی و تست شده؛ فاز ۵/۶ (همترازی نامشخص/داشبورد) ادامه دارد؛ هیچ سفارش دمویی ارسال نشده
 - دامنه: همان حساب دمو متاتریدر (login 91570948 / LiteFinance-MT5-Demo)؛ نه حساب لایو/سرپروری
 - هدف: یک مسیر واقعی و گیتدار برای سفارش روی دمو، با adapter واقعی MT5، تأیید حساب/سرور/اتصال/پالیسی، همترازی و قفل تلاقی؛ بدون تغییر رفتار paper و بدون ریسک روی حساب غیردمو
 
@@ -29,8 +29,8 @@
 - گیت config: `LIVE_DEMO=false` پیشفرض؛ `live_execution_gate` کدهای `paper_only`/`live_demo_disabled`/`approval_disabled` را برمیگرداند؛ ۴ تست سبز.
 - adapter: `MT5Live` با `check`/`send`/`close`/`history_deals`/`connection_fingerprint` و نگاشت RETCODE؛ ۹ تست unit سبز. محدودیت محیط: این build MT5 `order_close` ندارد و `TradeRequest` یک structseq موقعیتی ۱۷ فیلدی است؛ `close` با یک DEAL و `position` پوزیشن ساخته میشود و نیازمند تأیید integration واقعی است. `10009`/`10010` در نگاشت اضافه شد.
 - تستها: full non-integration suite exit 0؛ `ruff check` پروژه سبز؛ `compileall` سبز.
-- مالکیت/launch: یک child با همان commandline زیر worker دیده میشود و قفل DB چرخهٔ تکراری را میبندد؛ دو PID ظاهری داریم. تغییرات launcher رُتید شد تا diff متمرکز بماند؛ یک-owner تضمین نشده و باید پیش از live در فاز ۲/۳ حل شود.
-- وضعیت ران: `PAPER_ONLY=true` فعال، بدون سفارش live؛ فاز ۲ پیادهسازی شده و فاز ۳/۴ (worker/approval) هنوز نیست.
+- مالکیت/launch: launcher حالا owner/child را جدا میکند: parent/child با همان commandline یک owner شمرده میشود، root دوم `FAIL`/exit 3 میدهد؛ `WorkerLock` نامحصور Windows هم process دوم را با exit 3 رد میکند. `--start-live` پیش از قطع paper، ترمینال و live gate را بررسی میکند؛ `--status` فقط با API/web و دقیقاً یک owner exit 0. تست واقعی: start/status 0 (1 owner+1 child)، duplicate root → status/start 3، second `--once` → 3، stop/status 3؛ migration 0021 روی Postgres با backup `20261218T031802Z-6123d6a1` (sha b977830d…) اجرا و head 0021؛ `--check` stopped/running exit 0 (terminal missing WARN). remaining: live start با `PAPER_ONLY=true`/بدون terminal و live order integration انجام نشده.
+- وضعیت ران: `PAPER_ONLY=true` فعال، بدون سفارش live؛ فاز ۰/۱/۲/۳/۴ پیادهسازی/تست شده (p0-2/p3-1 بسته)، migration 0021 روی Postgres با backup اعمال شده، `--check` stopped/running exit 0؛ فاز ۵/۶ (همترازی/داشبورد) ادامه دارد.
 
 ### ۲.۲) فاز ۲ — persistence و اجرای واقعی (تکمیل شد)
 
@@ -38,11 +38,20 @@
 - `execute_live_order` در `approvals.py` واقعی شد: گیت kill/approval/binding → بررسی unknown قبلی → ساخت request → ثبت `intent` و commit → `broker.check` → `sent` → `broker.send`؛ موفقیت باعث `filled` + `LiveTrade` + رکورد همترازی filled میشود؛ رد بروکر `rejected`؛ timeout/خطای شبکه یا نبود ticket `unknown` و ممنوعیت retry. تکرار `request_id` بدون send دوباره replay میشود و سفارش معلق/نامعلوم retry بسته میشود.
 - `LiveOrderResult` حالا ticket/deal/حجم پرشده/وضعیت واقعی را برمیگرداند و ID ساختگی حذف شد. تابع broker را اختیاری میگیرد؛ در بدون broker مسیر fail-closed (`broker_unavailable`) است. تستها `FakeLiveBroker` را inject میکنند؛ integration واقعی باید worker را به `MT5Live` وصل کند (فاز ۳).
 - تستها: ۱۱ تست جدید `test_live_execution.py` (fill/partial، duplicate، بدون approval، kill switch، mismatch، reject، timeout/exception/retcode، pending/side نامعتبر) سبز؛ تستهای قبلی با fake بهروزرسانی شدند؛ full non-integration suite exit 0؛ ruff/compileall سبز.
-- محدودیت: هنوز worker واقعی و CLI approval نیست؛ `execute_live_order` بدون broker و بدون approval ارسال نمیکند. `PAPER_ONLY=true` فعال است و هیچ سفارش دمویی ارسال نشده.
+- محدودیت: worker واقعی و CLI approval اضافه شدند؛ `execute_live_order` بدون broker و بدون approval ارسال نمیکند. `PAPER_ONLY=true` فعال است و هیچ سفارش دمویی ارسال نشده.
+
+### ۲.۳) فاز ۳/۴ — worker واقعی و CLI approval (تکمیل شد)
+
+- `backend/workers/live_runtime.py`: cycle با قفل `live-runtime`، broker injection (CLI `MT5Live`)، equity واقعی حساب، sizing با contract/limits بروکر و `live_max_volume`، gates روزانه/کل روی `RiskState`، مدیریت همه پوزشونهای باز (حتی استراتژی غیرفعال) با آخرین بارهٔ بسته و SL/TP/max hold، و ورود از طریق `execute_live_order`. بدون approval/kill/config فعال، بدون تماس بروکر ارسال نمیکند؛ جدول paper هرگز نوشته نمیشود. `--sync` اختیاری است (ingest جدا).
+- `0021_live_trade_position`: ستونهای `live_trades.magic`/`position_ticket`؛ `execute_live_order` magic را مینویسد و exit با position ticket/magic/volume تطبیق میدهد.
+- CLI worker: `python -m workers.live_runtime --once/--interval --sync --lock-key live-runtime --max-open-positions N --max-volume V`؛ خروج JSON و exit 2 روی خطا. فرآیندها با قفل نام `AI_Smart_MT5_Worker` (mutex/file) یک-owner میمانند؛ launcher `Start-Worker`/`Start-LiveWorker` owner/child را تفکیک میکند و root دوم را رد میکند.
+- `backend/app/services/risk/approval_cli.py` + `scripts/approve_live.py`: حساب/سرور/connection/contract/volume/max-hold/magic/side صریح، چاپ policy hash، `--dry-run` بدون نوشتن، create از `save_approval` (no-op/rotate) و revoke با id/actor/reason که idempotent است؛ نماد غیرفعال یا order_type غیرmarket رد میشود.
+- تستها: ۱۰ تست `test_runtime_live.py`، ۶ تست `test_approval_cli.py` و ۳ تست `test_single_instance.py` سبز؛ full non-integration suite exit 0؛ ruff/compileall سبز. migration 0021 با backup قبل اعمال شد و `--check` stopped/running exit 0 (terminal missing WARN)؛ launcher start/status/stop و رد duplicate root/second `--once` تست واقعی شدند.
+- محدودیت: exit بر اساس بارهٔ بسته و `broker.close` (adapter فعلی با DEAL) است؛ تأیید integration روی دمو لازم است. worker بدون `--sync` از bars موجود استفاده میکند. `PAPER_ONLY=true` فعال است و هیچ سفارش دمویی ارسال نشده. live start با terminal/PAPER_ONLY اجازه ندارد؛ p0-2/p3-1 کد/تست بسته شده و integration live به فاز بعدی منتقل میشود.
 
 ## ۳) تصمیمهای پیشنهادی (architectural decisions)
 
-1. **Worker جدا، نه تغییر رانتر paper:** یک `live_runtime.py` مستقل با قفل `live-runtime` و equity واقعی حساب؛ مسیر paper دستنخورده میماند. برای دمو live، رانتر paper را متوقف میکنیم (یک مالک ترمینال) یا حداقل `--sync` را خاموش میکنیم.
+1. **Worker جدا، نه تغییر رانتر paper:** یک `live_runtime.py` مستقل با قفل `live-runtime` و equity واقعی حساب؛ مسیر paper دستنخورده میماند. برای دمو live، رانتر paper را متوقف میکنیم (یک مالک ترمینال) یا حداقل `--sync` را خاموش میکنیم. الان process mutex + owner/child launcher + gate/terminal در `--start-live` این مالکیت را اجرا میکند.
 2. **جدولهای جدا:** `live_orders`/`live_trades` جدا از paper، بههمراه FK اختیاری `live_order_id` در `order_reconciliations` (یا جدول همترازی مستقل). منطق sizing/validation/gate مشترک؛ هیچ ادعای ترکیب metrics paper/live.
 3. **Adapter واقعی:** `MT5Live` با `connection_fingerprint`، `positions`، `orders`، `history_deals`، `check` (order_check)، `send` (order_send market)، `close` (order_close). فاز ۱ فقط market execution؛ limit/both/pending عمداً rejected شود تا پیچیدگی pending/ expiry حذف نشود.
 4. **جایگزینی استواب:** `execute_live_order` واقعاً گیت → audit allowed → check → send → persist → reconcile میکند؛ ID ساختگی حذف. برای idempotency، رکورد intent **پیش از** send با کلید یکتا commit میشود؛ بعد از send update/unknown.
@@ -56,7 +65,7 @@
 ### فاز ۰ — پیشنیازها و ایمنی (حدود ۳۰ دقیقه)
 
 - **0.1** بکاپ DB و یادداشت وضعیت paper فعلی؛ استفاده از اسکریپت بکاپ موجود. شاهد: فایل بکاپ با timestamp و exit 0.
-- **0.2** یکپارچهسازی مالک ترمینال: `--stop`، سپس `--start` یک worker؛ تأیید `workers: 1` و `--status` all running. (دو پروسهٔ فعلی را حذف کن.)
+- **0.2** یکپارچهسازی مالک ترمینال: `--stop`، سپس `--start` یک worker؛ تأیید `workers: 1` و `--status` all running. تکمیل شد: start → 0، status `[OK] ... (1 owner, 1 child)` → 0، duplicate root → status/start 3، second `--once` → 3، stop → 0/status 3؛ migration 0021 با backup و head؛ `--check` stopped/running 0 (terminal missing WARN). integration live باز است.
 - **0.3** تأیید حساب دمو و حالت netting/hedging و filling modes با `MT5Real.account_info`/`symbol_info`؛ لاگ login/server/balance/position mode. اگر سرور دمو نیست یا account مطابق approval نیست، متوقف.
 - **0.4** config guards: پیشفرض `PAPER_ONLY=true`/live غیرفعال؛ برای worker live فقط `LIVE_DEMO=true` + `LIVE_APPROVAL_ENABLED=true` + approval active. افزودن `LIVE_DEMO` به `.env.example` و اعمال در `Settings`. تست: ترکیبهای نادر رد شوند.
 - **0.5** تعریف سقفهای اولیه پیشنهادی (ثبت در config/ADR): حجم ثابت کوچک (مثلاً 0.01)، حداکثر ۱ پوزیشن به ازای هر نماد/کل، سقف زیان روزانه (مثلاً ۱٪ equity)، حداکثر حجم کلی. مقادیر نهایی با کاربر تأیید شود.

@@ -43,13 +43,13 @@ exit codes: `0` موفق، `2` پیش‌نیاز/مشکل check/install/update،
 ## بررسی (`--check`)
 
 - venv/Python 3.13/3.14، Node/npm، پورت PostgreSQL، ترمینال MT5، `alembic current` باید head باشد، `web/dist`، API `/ready`، web preview 4173، worker، `.env`، ثبت Task Scheduler (OK/WARN) و جدیدترین بکاپ/سن آن (≤26h OK/WARN).
-- سرویس‌های در حال اجرا یا نبودن‌ها `[OK]/[WARN]` می‌شوند؛ فقط نبود پیش‌نیاز/مigrations/dist/DB/ready `FAIL` و exit 2 می‌دهد. `--status` هم exit 0 وقتی همهٔ API/web/worker در حال اجرا هستند و exit 3 وقتی هرکسی نیست.
+- سرویس‌های در حال اجرا یا نبودن‌ها `[OK]/[WARN]` می‌شوند؛ فقط نبود پیش‌نیاز/مigrations/dist/DB/ready `FAIL` و exit 2 می‌دهد. مالکیت worker: دو یا بیشتر process worker `FAIL`/exit 2 است؛ صفر worker `WARN` است. `--status` exit 0 وقتی API/web **و دقیقاً یکی** از workerها (paper یا live) در حال اجرا هستند؛ exit 3 با صفر/چند worker یا هر سرویس نیست. `--start-live` قبل از هر تغییری ترمینال و live gate را بررسی می‌کند و فقط بعد از آن paper را برای live قطع می‌کند.
 - check فقط خواندنی/تجدید‌تلاش است؛ داده/بکاپ/سرویس را حذف/تغییر نمی‌دهد. `--open` اول شروع لازم را انجام می‌دهد و مرورگر را روی `http://127.0.0.1:4173` باز می‌کند.
 
 ## شروع/توقف (`--start` / `--stop`)
 
-- `--start` اول API را روی `127.0.0.1:8000` بالا می‌آورد و `/ready` صبر می‌کند؛ بعد worker paper loop (`python -m workers.runtime --interval 60`) با ۸ ثانیه بررسی زنده بودن و web preview روی `4173`؛ double-start/پورت تکراری رد می‌شود و تکراری worker پاک می‌شود. worker با قفل DB یک-cycle-هم‌زمان دارد. `--status` exit 0 وقتی همه سه سرویس در حال اجرا هستند و exit 3 وگرنه. `--open` شروع لازم را انجام می‌دهد و مرورگر را روی `http://127.0.0.1:4173` باز می‌کند.
-- `--stop` API/web/worker را می‌بندد و task logon را end/delete می‌کند؛ اگر پورت/worker باقی بماند exit 4 می‌دهد. توقف force-kill است (cycleها commit‌شده‌اند؛ بدون دستکاری داده). داده/بکاپ پاک نمی‌شود.
+- `--start` اول API را روی `127.0.0.1:8000` بالا می‌آورد و `/ready` صبر می‌کند؛ بعد worker paper loop (`python -m workers.runtime --interval 60`) با ۸ ثانیه بررسی زنده بودن و web preview روی `4173`؛ اگر live worker فعال باشد `--start` با پیام و exit 3 می‌ماند (جایگزین: `--start-live`). worker paper با قفل DB یک-cycle-هم‌زمان و با قفل process یک-owner دارد. `--start-live` ترمینال و live gate را بررسی می‌کند، سپس paper را برای live قطع می‌کند و فقط یک worker live را بالا می‌آورد. `--status` exit 0 وقتی API/web و **دقیقاً یکی** از workerها هستند و exit 3 با صفر/چند worker یا هر سرویس نیست. `--open` شروع لازم را انجام می‌دهد و مرورگر را روی `http://127.0.0.1:4173` باز می‌کند.
+- `--stop` API/web/worker را می‌بندد و task logon را end/delete می‌کند؛ اگر پورت/worker باقی بماند exit 4 می‌دهد. `--stop` هر دو worker paper/live را می‌بندد. توقف force-kill است (cycleها commit‌شده‌اند؛ بدون دستکاری داده). داده/بکاپ پاک نمی‌شود.
 - web را با `http://127.0.0.1:4173` باز کنید؛ API `http://127.0.0.1:8000/docs` برای بررسی endpointها. `--open` همین مرورگر را با شروع لازم باز می‌کند.
 
 ## Task Scheduler / خودکارسازی
@@ -65,7 +65,7 @@ exit codes: `0` موفق، `2` پیش‌نیاز/مشکل check/install/update،
 - Worker paper-only است؛ بدون adapter سفارش زنده، live order ممکن نیست. MT5 sync اختیاری است؛ اگر پنجرهٔ اخیر MT5 H1 شکاف داشته باشد، worker از دادهٔ DB جلو می‌رود و `sync_failed` در لاگ/خلاصه می‌بیند.
 - integration واقعی MT5/Postgres و restore production تاکنون ثبت نشده؛ E2E مرورگر: build/test 12/12 و route walk 11 route به `/login` gate بدون 500/blank؛ مسیرهای احراز هویت‌شده/full reload/فرم/login-logout با vault login بسته‌اند (credentials). skip/fail با دلیل، نه سبز جعلی.
 - stop force-kill است؛ graceful shutdown کامل worker/API/web ثبت نشده. cycleها commit‌شده‌اند، پس انتشار دادهٔ نیمه‌کاره در cycle معمولی رخ نمی‌دهد.
-- launcher: `--install --no-register` exit 0، `--install` default/register بدون elevation exit 5 (install موفق، ثبت ناموفق)، `--check`/`--status`/`--start`/`--stop`/`--open` تست شدند (final check 0 و status 3 وقتی stopped)؛ graceful shutdown/reboot/elevated registration ثبت نشده.
+- launcher: `--install --no-register` exit 0، `--install` default/register بدون elevation exit 5 (install موفق، ثبت ناموفق)، `--check`/`--status`/`--start`/`--stop`/`--open` تست شدند؛ `--check` stopped/running exit 0 (terminal missing WARN) و status 3 وقتی stopped؛ owner/child/duplicate root/second `--once`/migration 0021 با backup تست شدند. graceful shutdown/reboot/elevated registration ثبت نشده.
 
 ## اولین اجرا
 
