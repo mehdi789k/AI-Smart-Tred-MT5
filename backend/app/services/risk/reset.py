@@ -1,9 +1,12 @@
-"""Daily/total reset separation with audit events (P7-T2).
+"""Daily/total reset separation with account scoping and audit events.
 
 The daily baseline and the all-time peak are independent: a new day (or a
 manual daily reset) moves the daily start/peak but leaves the total peak and
 therefore the total drawdown untouched. Manual resets require reason and
 actor, and rapid resets raise a lock after a small window.
+
+Risk state is scoped by strategy, MT5 account login/server and trading day so
+paper and live accounts never share a baseline/peak.
 """
 
 from __future__ import annotations
@@ -46,6 +49,8 @@ def _naive_utc(now: datetime) -> datetime:
 
 def _snapshot(state: RiskState) -> dict:
     return {
+        "account_login": state.account_login,
+        "account_server": state.account_server,
         "day_start_equity": state.day_start_equity,
         "daily_peak_equity": state.daily_peak_equity,
         "total_peak_equity": state.total_peak_equity,
@@ -53,21 +58,36 @@ def _snapshot(state: RiskState) -> dict:
     }
 
 
-def _last_state(session: Session, strategy_id: int) -> RiskState | None:
+def _last_state(
+    session: Session,
+    strategy_id: int,
+    account_login: str,
+    account_server: str,
+) -> RiskState | None:
     return session.scalar(
         select(RiskState)
         .where(RiskState.strategy_id == strategy_id)
+        .where(RiskState.account_login == account_login)
+        .where(RiskState.account_server == account_server)
         .order_by(RiskState.day_key.desc())
         .limit(1)
     )
 
 
 def _state_for_day(
-    session: Session, strategy_id: int, day_key: str, equity: float
+    session: Session,
+    *,
+    strategy_id: int,
+    account_login: str,
+    account_server: str,
+    day_key: str,
+    equity: float,
 ) -> RiskState:
     state = session.scalar(
         select(RiskState).where(
             RiskState.strategy_id == strategy_id,
+            RiskState.account_login == account_login,
+            RiskState.account_server == account_server,
             RiskState.day_key == day_key,
         )
     )
@@ -75,6 +95,8 @@ def _state_for_day(
         return state
     state = RiskState(
         strategy_id=strategy_id,
+        account_login=account_login,
+        account_server=account_server,
         day_key=day_key,
         day_start_equity=equity,
         daily_peak_equity=equity,
@@ -90,6 +112,8 @@ def _record_event(
     session: Session,
     *,
     strategy_id: int,
+    account_login: str,
+    account_server: str,
     event_type: str,
     reason: str,
     actor: str,
@@ -100,6 +124,8 @@ def _record_event(
 ) -> RiskEvent:
     event = RiskEvent(
         strategy_id=strategy_id,
+        account_login=account_login,
+        account_server=account_server,
         event_type=event_type,
         reason=reason,
         actor=actor,
@@ -114,17 +140,22 @@ def _record_event(
 
 
 def _recent_manual_resets(
-    session: Session, strategy_id: int, now: datetime
+    session: Session,
+    *,
+    strategy_id: int,
+    account_login: str,
+    account_server: str,
+    now: datetime,
 ) -> list[RiskEvent]:
     cutoff = now - timedelta(seconds=RAPID_WINDOW_SECONDS)
     return list(
         session.scalars(
             select(RiskEvent)
-            .where(
-                RiskEvent.strategy_id == strategy_id,
-                RiskEvent.event_type.in_(MANUAL_EVENT_TYPES),
-                RiskEvent.created_at >= cutoff,
-            )
+            .where(RiskEvent.strategy_id == strategy_id)
+            .where(RiskEvent.account_login == account_login)
+            .where(RiskEvent.account_server == account_server)
+            .where(RiskEvent.event_type.in_(MANUAL_EVENT_TYPES))
+            .where(RiskEvent.created_at >= cutoff)
             .order_by(RiskEvent.created_at.desc())
         )
     )
@@ -134,6 +165,8 @@ def _manual_reset(
     session: Session,
     *,
     strategy_id: int,
+    account_login: str,
+    account_server: str,
     day_key: str,
     equity: float,
     reason: str,
@@ -149,8 +182,21 @@ def _manual_reset(
         raise ResetValidationError("equity must be positive")
 
     now_naive = _naive_utc(now)
-    state = _state_for_day(session, strategy_id, day_key, equity)
-    recent = _recent_manual_resets(session, strategy_id, now_naive)
+    state = _state_for_day(
+        session,
+        strategy_id=strategy_id,
+        account_login=account_login,
+        account_server=account_server,
+        day_key=day_key,
+        equity=equity,
+    )
+    recent = _recent_manual_resets(
+        session,
+        strategy_id=strategy_id,
+        account_login=account_login,
+        account_server=account_server,
+        now=now_naive,
+    )
     if len(recent) >= MAX_RESETS_PER_WINDOW:
         raise ResetLockedError("risk reset locked for the rapid-reset window")
 
@@ -167,6 +213,8 @@ def _manual_reset(
     event = _record_event(
         session,
         strategy_id=strategy_id,
+        account_login=account_login,
+        account_server=account_server,
         event_type=event_type,
         reason=reason,
         actor=actor,
@@ -188,6 +236,8 @@ def reset_daily(
     session: Session,
     *,
     strategy_id: int,
+    account_login: str,
+    account_server: str,
     day_key: str,
     equity: float,
     reason: str,
@@ -197,6 +247,8 @@ def reset_daily(
     return _manual_reset(
         session,
         strategy_id=strategy_id,
+        account_login=account_login,
+        account_server=account_server,
         day_key=day_key,
         equity=equity,
         reason=reason,
@@ -210,6 +262,8 @@ def reset_total(
     session: Session,
     *,
     strategy_id: int,
+    account_login: str,
+    account_server: str,
     day_key: str,
     equity: float,
     reason: str,
@@ -219,6 +273,8 @@ def reset_total(
     return _manual_reset(
         session,
         strategy_id=strategy_id,
+        account_login=account_login,
+        account_server=account_server,
         day_key=day_key,
         equity=equity,
         reason=reason,
@@ -232,6 +288,8 @@ def auto_reset_daily(
     session: Session,
     *,
     strategy_id: int,
+    account_login: str,
+    account_server: str,
     day_key: str,
     equity: float,
     now: datetime,
@@ -240,10 +298,17 @@ def auto_reset_daily(
     if equity <= 0:
         raise ResetValidationError("equity must be positive")
     now_naive = _naive_utc(now)
-    last = _last_state(session, strategy_id)
+    last = _last_state(
+        session,
+        strategy_id=strategy_id,
+        account_login=account_login,
+        account_server=account_server,
+    )
     if last is None:
         state = RiskState(
             strategy_id=strategy_id,
+            account_login=account_login,
+            account_server=account_server,
             day_key=day_key,
             day_start_equity=equity,
             daily_peak_equity=equity,
@@ -259,6 +324,8 @@ def auto_reset_daily(
     before = _snapshot(last)
     state = RiskState(
         strategy_id=strategy_id,
+        account_login=account_login,
+        account_server=account_server,
         day_key=day_key,
         day_start_equity=equity,
         daily_peak_equity=equity,
@@ -271,6 +338,8 @@ def auto_reset_daily(
     _record_event(
         session,
         strategy_id=strategy_id,
+        account_login=account_login,
+        account_server=account_server,
         event_type="auto_reset_daily",
         reason="new trading day",
         actor="system",
@@ -283,5 +352,16 @@ def auto_reset_daily(
     return state, True
 
 
-def get_state(session: Session, strategy_id: int) -> RiskState | None:
-    return _last_state(session, strategy_id)
+def get_state(
+    session: Session,
+    *,
+    strategy_id: int,
+    account_login: str,
+    account_server: str,
+) -> RiskState | None:
+    return _last_state(
+        session,
+        strategy_id=strategy_id,
+        account_login=account_login,
+        account_server=account_server,
+    )

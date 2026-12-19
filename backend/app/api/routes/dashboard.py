@@ -90,6 +90,8 @@ def list_orders(
 def get_equity(
     user: Annotated[User, Depends(current_user)],
     strategy_id: int | None = Query(default=None),
+    account_login: str | None = Query(default=None, max_length=32),
+    account_server: str | None = Query(default=None, max_length=64),
     *,
     db: DbSession,
 ) -> dict:
@@ -97,6 +99,10 @@ def get_equity(
     state_statement = select(RiskState).where(RiskState.day_key == today)
     if strategy_id is not None:
         state_statement = state_statement.where(RiskState.strategy_id == strategy_id)
+    if account_login is not None:
+        state_statement = state_statement.where(RiskState.account_login == account_login)
+    if account_server is not None:
+        state_statement = state_statement.where(RiskState.account_server == account_server)
     states = db.scalars(state_statement).all()
 
     open_count = int(

@@ -36,7 +36,6 @@ def _override_get_db():
         db.close()
 
 
-
 def _seed() -> None:
     db = TestingSessionLocal()
     try:
@@ -72,6 +71,8 @@ def _seed() -> None:
         db.add(
             RiskState(
                 strategy_id=strategy.id,
+                account_login="test",
+                account_server="test",
                 day_key=date.today().isoformat(),
                 day_start_equity=10_000.0,
                 daily_peak_equity=10_050.0,

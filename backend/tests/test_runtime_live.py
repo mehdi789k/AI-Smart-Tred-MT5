@@ -300,6 +300,8 @@ def test_daily_loss_cap_blocks_new_entries() -> None:
         db.add(
             RiskState(
                 strategy_id=int(strategy.id),
+                account_login="91570948",
+                account_server="SRV-1",
                 day_key=now.date().isoformat(),
                 day_start_equity=10_000.0,
                 daily_peak_equity=10_000.0,

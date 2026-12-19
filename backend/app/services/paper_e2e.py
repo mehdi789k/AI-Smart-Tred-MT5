@@ -114,6 +114,8 @@ def run_paper_e2e(
     risk_state, _ = auto_reset_daily(
         db,
         strategy_id=strategy_id,
+        account_login="paper",
+        account_server="paper",
         day_key=day_key,
         equity=equity,
         now=now,
@@ -140,9 +142,7 @@ def run_paper_e2e(
     if trade is None or trade.status != "closed":
         raise PaperE2EError("trade_not_closed")
 
-    risk_state.total_peak_equity = max(
-        risk_state.total_peak_equity, equity + trade.net_pnl
-    )
+    risk_state.total_peak_equity = max(risk_state.total_peak_equity, equity + trade.net_pnl)
     db.commit()
 
     open_positions = int(

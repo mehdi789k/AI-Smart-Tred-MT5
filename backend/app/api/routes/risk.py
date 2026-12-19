@@ -32,6 +32,8 @@ def _to_state_out(state) -> RiskStateOut:
     return RiskStateOut(
         id=state.id,
         strategy_id=state.strategy_id,
+        account_login=state.account_login,
+        account_server=state.account_server,
         day_key=state.day_key,
         day_start_equity=state.day_start_equity,
         daily_peak_equity=state.daily_peak_equity,
@@ -48,6 +50,8 @@ def _to_event_out(event) -> RiskEventOut | None:
     return RiskEventOut(
         id=event.id,
         strategy_id=event.strategy_id,
+        account_login=event.account_login,
+        account_server=event.account_server,
         event_type=event.event_type,
         reason=event.reason,
         actor=event.actor,
@@ -62,11 +66,18 @@ def _to_event_out(event) -> RiskEventOut | None:
 def get_state(
     user: Annotated[User, Depends(current_user)],
     strategy_id: int,
+    account_login: str,
+    account_server: str,
     db: DbSession,
 ) -> RiskStateOut:
-    state = reset_service.get_state(db, strategy_id)
+    state = reset_service.get_state(
+        db,
+        strategy_id=strategy_id,
+        account_login=account_login,
+        account_server=account_server,
+    )
     if state is None:
-        raise HTTPException(status_code=404, detail="no risk state for strategy")
+        raise HTTPException(status_code=404, detail="no risk state for strategy/account")
     return _to_state_out(state)
 
 
@@ -81,6 +92,8 @@ def reset(
             outcome = reset_service.reset_daily(
                 db,
                 strategy_id=req.strategy_id,
+                account_login=req.account_login,
+                account_server=req.account_server,
                 day_key=req.day_key,
                 equity=req.equity,
                 reason=req.reason,
@@ -91,6 +104,8 @@ def reset(
             outcome = reset_service.reset_total(
                 db,
                 strategy_id=req.strategy_id,
+                account_login=req.account_login,
+                account_server=req.account_server,
                 day_key=req.day_key,
                 equity=req.equity,
                 reason=req.reason,

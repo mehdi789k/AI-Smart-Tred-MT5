@@ -587,6 +587,8 @@ def run_cycle(
             risk_state, _ = auto_reset_daily(
                 db,
                 strategy_id=int(strategy.id),
+                account_login=str(account.login),
+                account_server=str(account.server),
                 day_key=now.date().isoformat(),
                 equity=equity,
                 now=now,
@@ -722,11 +724,11 @@ def run_cycle(
                 stop_distance=abs(signal.price - signal.stop_loss),
                 contract_size=contract_size,
                 risk_percent=(
-                                    None
-                                    if symbol_settings.fixed_volume is not None
-                                    else symbol_settings.risk_percent
-                                ),
-                                fixed_volume=symbol_settings.fixed_volume,
+                    None
+                    if symbol_settings.fixed_volume is not None
+                    else symbol_settings.risk_percent
+                ),
+                fixed_volume=symbol_settings.fixed_volume,
                 volume_min=volume_min,
                 volume_max=volume_max,
                 volume_step=volume_step,
@@ -1036,6 +1038,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--sync", action="store_true", help="refresh bars via MT5 first")
     parser.add_argument(
+        "--max-cycles", type=int, default=0, help="stop after N cycles (0=infinite)"
+    )
+    parser.add_argument(
+        "--max-errors", type=int, default=0, help="stop after N error cycles (0=infinite)"
+    )
+    parser.add_argument(
         "--log-level",
         default="INFO",
         choices=("DEBUG", "INFO", "WARNING", "ERROR"),
@@ -1099,6 +1107,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if report.errors == 0 else 2
 
         logger.info("live worker loop started (interval=%ss)", args.interval)
+        cycles = 0
+        error_cycles = 0
         while not shutdown_requested():
             report = run_once(
                 broker=broker,
@@ -1112,6 +1122,17 @@ def main(argv: list[str] | None = None) -> int:
                 shadow=args.shadow,
             )
             print(json.dumps(asdict(report), ensure_ascii=False, default=str))
+            cycles += 1
+            if report.errors:
+                error_cycles += 1
+            else:
+                error_cycles = 0
+            if args.max_cycles and cycles >= args.max_cycles:
+                logger.info("live worker stopped: max cycles reached")
+                break
+            if args.max_errors and error_cycles >= args.max_errors:
+                logger.info("live worker stopped: max error cycles reached")
+                break
             if sleep_until_stop(args.interval):
                 break
         logger.info("live worker stopped: shutdown flag")

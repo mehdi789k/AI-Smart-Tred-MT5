@@ -167,7 +167,10 @@ def test_full_paper_cycle_from_seed_to_closed_trade(client: TestClient) -> None:
         db.close()
 
     # Dashboard API reflects the risk state after the cycle.
-    response = client.get("/api/risk/state", params={"strategy_id": strategy_id})
+    response = client.get(
+        "/api/risk/state",
+        params={"strategy_id": strategy_id, "account_login": "paper", "account_server": "paper"},
+    )
     assert response.status_code == 200
     body = response.json()
     assert body["id"] == result.risk_state_id

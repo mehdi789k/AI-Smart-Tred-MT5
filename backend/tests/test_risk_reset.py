@@ -88,6 +88,8 @@ def _seed_state(strategy_id: int, day_key: str, equity: float) -> None:
         db.add(
             RiskState(
                 strategy_id=strategy_id,
+                account_login="test",
+                account_server="test",
                 day_key=day_key,
                 day_start_equity=equity,
                 daily_peak_equity=equity + 100.0,
@@ -110,6 +112,8 @@ def test_auto_reset_moves_daily_but_keeps_total_peak() -> None:
         state, reset = reset_service.auto_reset_daily(
             db,
             strategy_id=strategy_id,
+            account_login="test",
+            account_server="test",
             day_key="2026-12-14",
             equity=1050.0,
             now=now,
@@ -138,6 +142,8 @@ def test_manual_reset_requires_reason_and_actor(client: TestClient) -> None:
     strategy_id = _strategy()
     base = {
         "strategy_id": strategy_id,
+        "account_login": "test",
+        "account_server": "test",
         "mode": "daily",
         "day_key": "2026-12-14",
         "equity": 1000.0,
@@ -172,6 +178,8 @@ def test_two_consecutive_manual_resets_warn_and_audit(
         "/api/risk/reset",
         json={
             "strategy_id": strategy_id,
+            "account_login": "test",
+            "account_server": "test",
             "mode": "daily",
             "day_key": "2026-12-14",
             "equity": 1000.0,
@@ -186,6 +194,8 @@ def test_two_consecutive_manual_resets_warn_and_audit(
         "/api/risk/reset",
         json={
             "strategy_id": strategy_id,
+            "account_login": "test",
+            "account_server": "test",
             "mode": "daily",
             "day_key": "2026-12-14",
             "equity": 1050.0,
@@ -199,7 +209,10 @@ def test_two_consecutive_manual_resets_warn_and_audit(
     assert body["state"]["daily_peak_equity"] == pytest.approx(1050.0)
     assert body["state"]["total_peak_equity"] == pytest.approx(1200.0)
 
-    events = client.get("/api/risk/state", params={"strategy_id": strategy_id})
+    events = client.get(
+        "/api/risk/state",
+        params={"strategy_id": strategy_id, "account_login": "test", "account_server": "test"},
+    )
     assert events.status_code == 200
     assert events.json()["reset_count"] == 2
 
@@ -218,10 +231,14 @@ def test_two_consecutive_manual_resets_warn_and_audit(
     finally:
         db.close()
 
+
 def test_risk_requires_auth(client: TestClient) -> None:
     client.headers.pop("Authorization")
     assert client.get("/api/risk/state", params={"strategy_id": 1}).status_code == 401
-    assert client.post(
-        "/api/risk/reset",
-        json={"strategy_id": 1, "mode": "daily", "day_key": "2026-12-14", "equity": 1000.0},
-    ).status_code == 401
+    assert (
+        client.post(
+            "/api/risk/reset",
+            json={"strategy_id": 1, "mode": "daily", "day_key": "2026-12-14", "equity": 1000.0},
+        ).status_code
+        == 401
+    )

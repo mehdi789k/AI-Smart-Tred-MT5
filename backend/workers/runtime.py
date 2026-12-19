@@ -295,6 +295,8 @@ def run_cycle(
             risk_state, _ = auto_reset_daily(
                 db,
                 strategy_id=strategy.id,
+                account_login="paper",
+                account_server="paper",
                 day_key=now.date().isoformat(),
                 equity=equity,
                 now=now,
