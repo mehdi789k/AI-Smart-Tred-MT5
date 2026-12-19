@@ -169,7 +169,7 @@ Paper-first است: worker paper و sync داده بدون تغییر؛ live wor
 - `Expected`: هیچ send/رکورد live جدید؛ اگر mismatch/unknown/unresolved، تعیین/توقف؛ compare report؛ لاگ/تاریخ.
 
 **3.3 بررسی mismatches/fixes**
-- Done: 10 valid shadow cycles (2055–2064, 20:30–21:30 Iran) all `ok`/0 errors/0 fills; paper 3/3; live 0; no sends. 181 extra cycles after 01:25 UTC were `broker_account_unavailable`; loop now stops on `--max-cycles`/`--max-errors`. Risk state/events are account-scoped (`account_login`/`account_server`), migration 0023 adds/backs up the columns and replaces the unique constraint; `/api/risk/state`/`reset`/equity dashboard accept account filters; 5.6 staging rollback/DR script added. Evidence: `.hermes/reports/2026-12-18_shadow-10-cycles.md`; full non-integration suite/ruff/compile/web green; commit d849280. No live send/approval bypass/production change. 3.4 remains gated: no manual/tiny auto acceptance yet.
+- Done: 10 valid shadow cycles (2055–2064, 20:30–21:30 Iran) all `ok`/0 errors/0 fills; paper 3/3; live 0; no sends. 181 extra cycles after 01:25 UTC were `broker_account_unavailable`; loop now stops on `--max-cycles`/`--max-errors`. Risk state/events are account-scoped (`account_login`/`account_server`), migration 0023 adds/backs up the columns and replaces the unique constraint; `/api/risk/state`/`reset`/equity dashboard accept account filters; 5.6 staging rollback/DR script added. Evidence: `.hermes/reports/2026-12-18_shadow-10-cycles.md`; full non-integration suite/ruff/compile/web green; commit d849280. No live send/approval bypass/production change. 3.4 recorded as **HOLD/manual-only**: 10-cycle evidence is not a 24h/manual/tiny-auto acceptance; acceptance harness/tests added (`backend/app/services/acceptance.py`, `scripts/acceptance_report.py`, `backend/tests/test_acceptance.py`) and current evidence evaluates HOLD. No auto/arm/kill/live order/production change.
 - `Do`: هر mismatch/non-gated bug را با failing test/fix/retest؛ fix ریسک/گیت را بدون مرور/انسان حذف نکن؛ shadow را restart/do not send.
 - `Verify`: full non-integration/ruff/compile/checker؛ targeted tests؛ no live send.
 - `Expected`: fix committed/evidence؛ اگر gated/risk/security، human review/approval؛ shadow stop/restart.
@@ -197,7 +197,8 @@ Paper-first است: worker paper و sync داده بدون تغییر؛ live wor
 - `Expected`: each denial/no send/block; if real close/flat needed, manual/verify; commit.
 
 **4.4 Monitor/acceptance**
-- `Do`: 24h/acceptance metrics: fills/rejections/unknown/close/flat/PnL/risk/drawdown/slippage/freshness; compare paper; no expansion; rollback plan.
+- Done: acceptance harness/tests added: `backend/app/services/acceptance.py`, `scripts/acceptance_report.py`, `backend/tests/test_acceptance.py`; current 10-cycle evidence evaluates HOLD (no 24h window, 181 error cycles, incomplete comparison, no manual/flat evidence). 3.4 is recorded HOLD/manual-only; auto remains disabled. Real 24h shadow/manual one-order/close-flat/tiny-auto evidence is not run and remains the human/real gate. No live/arm/kill/production change.
+- `Do`: 24h/acceptance metrics: fills/rejections/unknown/close/flat/PnL/risk/drawdown/slippage/freshness; compare paper; no expansion; rollback plan. Use the harness for reproducible PASS/HOLD/NO_GO.
 - `Verify`: metrics/ledger/dashboard/ops; no unresolved; thresholds; docs; no expansion.
 - `Expected`: go/no-go explicit; if fail → stop/revoke/rollback; no auto broad.
 
@@ -242,7 +243,7 @@ Paper-first است: worker paper و sync داده بدون تغییر؛ live wor
 - `Expected`: no stale docs; every command/path/expected; remaining risks.
 
 - **5.6 Update/rollback drill**
-- Done: backup/restore staging rollback drill سبز؛ `scripts/app_update_rollback.py` (staging-only backup marker/rollback/verify) و دستور دستی backup/restore/verify؛ production restore بلاک/معذور و به `manual_backup_restore_check.py` ارجاع؛ no production change. 3.3/5.6 evidence: `.hermes/reports/2026-12-18_shadow-10-cycles.md` و commit. 3.4/acceptance/manual/tiny auto بلاک.
+- Done: backup/restore staging rollback drill سبز؛ `scripts/app_update_rollback.py` (staging-only backup marker/rollback/verify) و دستور دستی backup/restore/verify؛ production restore بلاک/معذور و به `manual_backup_restore_check.py` ارجاع؛ no production change. 3.3/5.6 evidence: `.hermes/reports/2026-12-18_shadow-10-cycles.md` و commit. 3.4 HOLD/manual-only و acceptance harness/تست‌ها افزوده شد؛ evidence فعلی HOLD است؛ 24h/manual/tiny auto/real gate باقی است.
 - `Do`: update app/version/backup before; rollback app/restore staging; verify; no production restore without gate; document.
 - `Verify`: backup/restore check/update/rollback; exit/status; data/DB; no paper/prod change.
 - `Expected`: rollback tested or gap; production restore 403/gate; commit.
