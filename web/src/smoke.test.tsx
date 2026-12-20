@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthContext";
@@ -7,7 +7,15 @@ import { AppRoutes } from "./App";
 import { setToken } from "./api/client";
 
 const apiFetch = vi.hoisted(() =>
-  vi.fn(async (path: string) => {
+  vi.fn(async (path: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    if (method === "PATCH" && path.startsWith("/api/symbols/") && path.endsWith("/settings")) {
+      return JSON.parse(String(init?.body ?? "{}"));
+    }
+    if (path === "/api/symbols" && method === "POST") {
+      return { id: 2, symbol: "TESTUSD_l", display_name: "TESTUSD_l", is_tradeable: true, is_whitelist: true };
+    }
+    if (path.startsWith("/api/symbols/") && method === "DELETE") return undefined;
     if (path === "/auth/login") {
       return { token: "test-token", user: { username: "demo", role: "admin" } };
     }
@@ -71,15 +79,27 @@ const apiFetch = vi.hoisted(() =>
       return [{ id: 1, symbol: "EURUSD", display_name: "EURUSD" }];
     }
     if (path.startsWith("/api/symbols/EURUSD/settings")) {
-      return {
-        fixed_volume: 0.5,
-        risk_percent: 1,
-        session_start: "09:00",
-        session_end: "17:00",
-        allow_short: true,
-        contract_size: 100,
-      };
-    }
+          return {
+            symbol: "EURUSD",
+            is_enabled: true,
+            fixed_volume: 0.5,
+            risk_percent: 1,
+            order_type: "market",
+            timeout_seconds: null,
+            break_even_trigger: null,
+            break_even_amount: null,
+            session_start: "09:00",
+            session_end: "17:00",
+            session_overnight: false,
+            weekdays: [0, 1, 2, 3, 4, 5],
+            max_hold_seconds: null,
+            allow_short: true,
+            contract_size: 100,
+            volume_min: 0.01,
+            volume_max: 100,
+            volume_step: 0.01,
+          };
+        }
     if (path.startsWith("/api/scores?")) {
       return [
         {
@@ -468,6 +488,62 @@ describe("dashboard smoke", () => {
     renderApp("/scoring");
     expect(await screen.findByRole("heading", { name: "امتیاز" })).toBeInTheDocument();
     expect(await screen.findByText("EURUSD")).toBeInTheDocument();
+  });
+
+  it("saves full symbol settings and manages the whitelist", async () => {
+    const user = userEvent.setup();
+    setToken("existing-token");
+    renderApp("/settings");
+    expect(await screen.findByRole("heading", { name: "تنظیمات" })).toBeInTheDocument();
+
+    await screen.findByLabelText("نوع سفارش");
+    await user.selectOptions(screen.getByLabelText("نوع سفارش"), "limit");
+    await user.click(screen.getByRole("button", { name: /یک.{0,2}شنبه/ }));
+        await user.click(screen.getByRole("button", { name: "ذخیره" }));
+
+    await waitFor(() => {
+      const patchCall = apiFetch.mock.calls.find(
+        ([path, init]) =>
+          String(path).includes("/settings") && init?.method === "PATCH",
+      );
+      expect(patchCall).toBeDefined();
+      const body = JSON.parse(String(patchCall?.[1]?.body));
+      expect(body.order_type).toBe("limit");
+      expect(body.weekdays).toContain(6);
+    });
+
+    await user.type(
+      screen.getByPlaceholderText("نام نماد جدید"),
+      "TESTUSD_l",
+    );
+    await user.click(screen.getByRole("button", { name: "افزودن به وایت لیست" }));
+
+    await waitFor(() => {
+      const postCall = apiFetch.mock.calls.find(
+        ([path, init]) => path === "/api/symbols" && init?.method === "POST",
+      );
+      expect(postCall).toBeDefined();
+      expect(JSON.parse(String(postCall?.[1]?.body))).toEqual({
+        symbol: "TESTUSD_l",
+      });
+    });
+  });
+
+  it("switches the UI to English and LTR", async () => {
+    const user = userEvent.setup();
+    setToken("existing-token");
+    renderApp("/overview");
+    expect(
+      await screen.findByRole("heading", { name: "نمای کلی" }),
+    ).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("زبان"), "en");
+
+    expect(
+      await screen.findByRole("heading", { name: "Overview" }),
+    ).toBeInTheDocument();
+    expect(document.documentElement).toHaveAttribute("lang", "en");
+    expect(document.documentElement).toHaveAttribute("dir", "ltr");
   });
 
   it("filters positions and orders by symbol", async () => {

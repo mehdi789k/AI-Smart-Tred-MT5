@@ -3,6 +3,7 @@ import type { Candle } from "../components/Charts";
 import { apiFetch } from "../api/client";
 import { CandleChart, EquityCurve, type EquityPoint } from "../components/Charts";
 import { Card, EmptyState, ErrorState, Loading } from "../components/ui";
+import { useI18n } from "../i18n";
 
 type Equity = {
   day_start_total: number;
@@ -35,7 +36,7 @@ type OrderRow = {
   reject_reason: string | null;
 };
 
-function useApi<T>(path: string, intervalMs?: number) {
+function useApi<T>(path: string, intervalMs: number | undefined, unknownError: string) {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +52,7 @@ function useApi<T>(path: string, intervalMs?: number) {
           setError(null);
         }
       } catch (err) {
-        if (alive) setError(err instanceof Error ? err.message : "خطای نامشخص");
+        if (alive) setError(err instanceof Error ? err.message : unknownError);
       } finally {
         if (alive) setLoading(false);
       }
@@ -79,9 +80,10 @@ function formatTime(value: string | null): string {
 }
 
 export default function Overview() {
-  const equity = useApi<Equity>("/api/equity", 15_000);
-  const positions = useApi<Position[]>("/api/positions", 15_000);
-  const orders = useApi<OrderRow[]>("/api/orders?limit=20", 15_000);
+  const { t } = useI18n();
+  const equity = useApi<Equity>("/api/equity", 15_000, t("overview.unknown_error"));
+  const positions = useApi<Position[]>("/api/positions", 15_000, t("overview.unknown_error"));
+  const orders = useApi<OrderRow[]>("/api/orders?limit=20", 15_000, t("overview.unknown_error"));
   const [symbol, setSymbol] = useState("all");
   const [day, setDay] = useState("");
 
@@ -95,6 +97,7 @@ export default function Overview() {
   const bars = useApi<Candle[]>(
     `/api/bars?symbol=${encodeURIComponent(chartSymbol)}&timeframe=M1&limit=100`,
     15_000,
+    t("overview.unknown_error"),
   );
 
   const filteredPositions = useMemo(
@@ -124,20 +127,18 @@ export default function Overview() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">نمای کلی</h1>
-          <p className="text-sm text-slate-400">
-            پوزیشنهای باز، سفارشهای اخیر و وضعیت ریسک. بهروزرسانی هر ۱۵ ثانیه.
-          </p>
+          <h1 className="text-2xl font-semibold">{t("overview.title")}</h1>
+          <p className="text-sm text-slate-400">{t("overview.subtitle")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <label className="text-slate-400">
-            نماد
+            {t("overview.symbol")}
             <select
               value={symbol}
               onChange={(event) => setSymbol(event.target.value)}
               className="mr-2 rounded-md border border-slate-700 bg-slate-900 px-2 py-1"
             >
-              <option value="all">همه</option>
+              <option value="all">{t("overview.all")}</option>
               {symbols.map((item) => (
                 <option key={item} value={item}>
                   {item}
@@ -146,7 +147,7 @@ export default function Overview() {
             </select>
           </label>
           <label className="text-slate-400">
-            تاریخ
+            {t("overview.date")}
             <input
               type="date"
               value={day}
@@ -163,7 +164,7 @@ export default function Overview() {
             }}
             className="rounded-md border border-slate-700 px-3 py-1 text-slate-300"
           >
-            بهروزرسانی
+            {t("overview.refresh")}
           </button>
         </div>
       </div>
@@ -172,36 +173,36 @@ export default function Overview() {
       {loading ? <Loading /> : null}
 
       <div className="grid gap-4 md:grid-cols-4">
-        <Card title="ارزش پایه روز">
+        <Card title={t("overview.day_start")}>
           <p className="text-2xl">{equity.data?.day_start_total.toFixed(2) ?? "—"}</p>
         </Card>
-        <Card title="سقف روز">
+        <Card title={t("overview.daily_peak")}>
           <p className="text-2xl">{equity.data?.daily_peak_max.toFixed(2) ?? "—"}</p>
         </Card>
-        <Card title="سقف کل">
+        <Card title={t("overview.total_peak")}>
           <p className="text-2xl">{equity.data?.total_peak_max.toFixed(2) ?? "—"}</p>
         </Card>
-        <Card title="پوزیشن باز">
+        <Card title={t("overview.open_positions")}>
           <p className="text-2xl">{equity.data?.open_positions ?? "—"}</p>
           <p className="mt-1 text-xs text-slate-400">
-            سود بستهشده: {equity.data?.closed_pnl_total.toFixed(2) ?? "—"}
+            {t("overview.closed_pnl")}: {equity.data?.closed_pnl_total.toFixed(2) ?? "—"}
           </p>
         </Card>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Card title="پوزیشنهای باز">
+        <Card title={t("overview.open_positions_title")}>
           {filteredPositions.length === 0 ? (
-            <EmptyState title="پوزیشن بازای این فیلترها نیست" />
+            <EmptyState title={t("overview.no_open_positions")} />
           ) : (
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-slate-400">
-                  <th className="text-start">نماد</th>
-                  <th className="text-start">سمت</th>
-                  <th className="text-end">حجم</th>
-                  <th className="text-end">ورود</th>
-                  <th className="text-end">کندل</th>
+                  <th className="text-start">{t("overview.symbol")}</th>
+                  <th className="text-start">{t("overview.side")}</th>
+                  <th className="text-end">{t("overview.volume")}</th>
+                  <th className="text-end">{t("overview.entry")}</th>
+                  <th className="text-end">{t("overview.bars")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -219,18 +220,18 @@ export default function Overview() {
           )}
         </Card>
 
-        <Card title="سفارشهای اخیر">
+        <Card title={t("overview.recent_orders")}>
           {filteredOrders.length === 0 ? (
-            <EmptyState title="سفارشای این فیلترها نیست" />
+            <EmptyState title={t("overview.no_orders")} />
           ) : (
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-slate-400">
-                  <th className="text-start">زمان</th>
-                  <th className="text-start">نماد</th>
-                  <th className="text-start">سمت</th>
-                  <th className="text-end">حجم</th>
-                  <th className="text-start">وضعیت</th>
+                  <th className="text-start">{t("overview.time")}</th>
+                  <th className="text-start">{t("overview.symbol")}</th>
+                  <th className="text-start">{t("overview.side")}</th>
+                  <th className="text-end">{t("overview.volume")}</th>
+                  <th className="text-start">{t("overview.status")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -253,10 +254,10 @@ export default function Overview() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Card title="نمودار کندل">
+        <Card title={t("overview.candle_chart")}>
           {bars.loading ? <Loading /> : <CandleChart bars={bars.data ?? []} />}
         </Card>
-        <Card title="منحنی سود/زیان">
+        <Card title={t("overview.equity_curve")}>
           {equity.loading ? (
             <Loading />
           ) : (
@@ -266,7 +267,7 @@ export default function Overview() {
       </div>
 
       <p className="text-xs text-slate-500">
-        آخرین بهروزرسانی: {equity.data ? formatTime(equity.data.as_of) : "—"}
+        {t("overview.last_update")}: {equity.data ? formatTime(equity.data.as_of) : "—"}
       </p>
     </div>
   );
