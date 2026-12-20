@@ -54,7 +54,11 @@ type LogMeta = {
   retention: {
     days: number;
     max_rows: number;
+    max_rows_per_table: number;
     purge_enabled: boolean;
+    purge_mode: string;
+    last_purged_at: string | null;
+    note: string;
   };
   redaction: {
     fields: string[];
@@ -504,6 +508,18 @@ export default function Logs() {
               {meta.retention.purge_enabled ? t("logs.yes") : t("logs.no")}
             </p>
             <p>
+              {t("logs.retention_purge_mode")}:{" "}
+              {meta.retention.purge_mode === "manual"
+                ? t("logs.manual")
+                : meta.retention.purge_mode}
+            </p>
+            <p>
+              {t("logs.retention_last_purge")}:{" "}
+              {meta.retention.last_purged_at
+                ? formatTime(meta.retention.last_purged_at)
+                : "—"}
+            </p>
+            <p>
               {t("logs.decisions_count")}:{" "}
               <span className="font-mono">{meta.counts.decisions}</span>
             </p>
@@ -519,6 +535,9 @@ export default function Logs() {
             </p>
             <p className="text-xs text-slate-400 sm:col-span-2">
               {meta.redaction.note}
+            </p>
+            <p className="text-xs text-slate-400 sm:col-span-2">
+              {meta.retention.note}
             </p>
           </div>
         ) : (

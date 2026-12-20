@@ -10,14 +10,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.routes.auth import current_user
+from app.core.config import get_settings
 from app.core.db import get_db
 from app.models import Decision, StrategyExecutionLog, User
 
 router = APIRouter(prefix="/api", tags=["logs"])
 DbSession = Annotated[Session, Depends(get_db)]
-
-LOG_RETENTION_DAYS = 30
-LOG_MAX_ROWS = 200_000
+settings = get_settings()
 _SECRET_PATTERN = re.compile(
     r"(?i)\b(api[_-]?key|token|secret|password)\b\s*[=:]\s*\S+"
 )
@@ -154,9 +153,13 @@ def logs_metadata(
     )
     return {
         "retention": {
-            "days": LOG_RETENTION_DAYS,
-            "max_rows": LOG_MAX_ROWS,
-            "purge_enabled": False,
+            "days": settings.log_retention_days,
+            "max_rows": settings.log_max_rows,
+            "max_rows_per_table": settings.log_max_rows,
+            "purge_enabled": settings.log_purge_enabled,
+            "purge_mode": settings.log_purge_mode,
+            "last_purged_at": None,
+            "note": "policy enabled; purge runs only via explicit maintenance/CLI",
         },
         "redaction": {
             "fields": ["ml_reason", "reason"],

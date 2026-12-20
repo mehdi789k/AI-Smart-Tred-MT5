@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     log_json: bool = True
     log_max_bytes: int = 10_000_000
     log_backup_count: int = 5
+    log_retention_days: int = 30
+    log_max_rows: int = 200_000
+    log_purge_enabled: bool = True
+    log_purge_mode: str = "manual"
     backup_dir: Path = PROJECT_ROOT / "backups"
     backup_offsite_dir: Path = PROJECT_ROOT / "backups" / "offsite"
     backup_retention_days: int = 14

@@ -7,8 +7,9 @@ from app.core.db import get_db
 from app.main import app
 from app.models import Base, Decision, Strategy, StrategyExecutionLog
 from app.services.auth import create_user
+from app.services.logs_retention import prune_logs
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -264,7 +265,11 @@ def test_logs_meta_reports_retention_redaction_and_counts(client: TestClient) ->
     assert meta.status_code == 200
     body = meta.json()
     assert body["retention"]["days"] == 30
-    assert body["retention"]["purge_enabled"] is False
+    assert body["retention"]["max_rows"] == 200_000
+    assert body["retention"]["max_rows_per_table"] == 200_000
+    assert body["retention"]["purge_enabled"] is True
+    assert body["retention"]["purge_mode"] == "manual"
+    assert body["retention"]["last_purged_at"] is None
     assert "ml_reason" in body["redaction"]["fields"]
     assert body["counts"] == {"decisions": 4, "execution": 2}
     assert body["pagination"]["max_limit"] == 200
@@ -283,3 +288,139 @@ def test_logs_redact_credentials(client: TestClient) -> None:
     denied = client.get("/api/logs/execution", params={"allowed": "false"}).json()[0]
     assert "password=***" in denied["reason"]
     assert "hunter2" not in denied["reason"]
+
+
+def test_logs_purge_dry_run_and_commit() -> None:
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    TestingSessionLocal = sessionmaker(
+        bind=engine, autoflush=False, autocommit=False
+    )
+    Base.metadata.create_all(engine)
+    db = TestingSessionLocal()
+    try:
+        strategy = Strategy(
+            name="prune",
+            type="builtin",
+            symbol="EURUSD",
+            timeframe="M1",
+            parameters={},
+        )
+        db.add(strategy)
+        db.commit()
+        db.refresh(strategy)
+
+        old = datetime(2026, 1, 1, tzinfo=UTC)
+        recent = datetime(2026, 12, 20, 10, 0, tzinfo=UTC)
+        db.add_all(
+            [
+                Decision(
+                    strategy_id=strategy.id,
+                    symbol="EURUSD",
+                    timeframe="M1",
+                    bar_time=old,
+                    strategy_side="buy",
+                    ml_reason="old",
+                    created_at=old,
+                ),
+                Decision(
+                    strategy_id=strategy.id,
+                    symbol="EURUSD",
+                    timeframe="M2",
+                    bar_time=recent,
+                    strategy_side="buy",
+                    ml_reason="recent",
+                    created_at=recent,
+                ),
+                Decision(
+                    strategy_id=strategy.id,
+                    symbol="EURUSD",
+                    timeframe="M3",
+                    bar_time=recent,
+                    strategy_side="sell",
+                    ml_reason="recent",
+                    created_at=recent,
+                ),
+                Decision(
+                    strategy_id=strategy.id,
+                    symbol="EURUSD",
+                    timeframe="M4",
+                    bar_time=recent,
+                    strategy_side="buy",
+                    ml_reason="recent",
+                    created_at=recent,
+                ),
+                Decision(
+                    strategy_id=strategy.id,
+                    symbol="EURUSD",
+                    timeframe="M5",
+                    bar_time=old,
+                    strategy_side="sell",
+                    ml_reason="old",
+                    created_at=old,
+                ),
+                StrategyExecutionLog(
+                    strategy_id=strategy.id,
+                    strategy_version=1,
+                    code_sha256="a" * 64,
+                    allowed=True,
+                    reason="old",
+                    created_at=old,
+                ),
+                StrategyExecutionLog(
+                    strategy_id=strategy.id,
+                    strategy_version=1,
+                    code_sha256="b" * 64,
+                    allowed=True,
+                    reason="recent",
+                    created_at=recent,
+                ),
+                StrategyExecutionLog(
+                    strategy_id=strategy.id,
+                    strategy_version=1,
+                    code_sha256="c" * 64,
+                    allowed=True,
+                    reason="recent",
+                    created_at=recent,
+                ),
+                StrategyExecutionLog(
+                    strategy_id=strategy.id,
+                    strategy_version=1,
+                    code_sha256="d" * 64,
+                    allowed=True,
+                    reason="recent",
+                    created_at=recent,
+                ),
+            ]
+        )
+        db.commit()
+
+        dry = prune_logs(
+            db,
+            retention_days=30,
+            max_rows=2,
+            dry_run=True,
+            commit=False,
+        )
+        assert dry.decisions_deleted == 3
+        assert dry.execution_deleted == 2
+        assert db.scalar(select(func.count()).select_from(Decision)) == 5
+        assert db.scalar(select(func.count()).select_from(StrategyExecutionLog)) == 4
+
+        committed = prune_logs(
+            db,
+            retention_days=30,
+            max_rows=2,
+            commit=True,
+        )
+        assert committed.decisions_deleted == 3
+        assert committed.execution_deleted == 2
+        assert db.scalar(select(func.count()).select_from(Decision)) == 2
+        assert db.scalar(select(func.count()).select_from(StrategyExecutionLog)) == 2
+    finally:
+        db.close()
+        Base.metadata.drop_all(engine)
+        engine.dispose()

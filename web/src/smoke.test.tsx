@@ -761,10 +761,14 @@ describe("dashboard smoke", () => {
           if (path === "/api/logs/meta") {
             return {
               retention: {
-                days: 30,
-                max_rows: 200_000,
-                purge_enabled: false,
-              },
+                              days: 30,
+                              max_rows: 200_000,
+                              max_rows_per_table: 200_000,
+                              purge_enabled: true,
+                              purge_mode: "manual",
+                              last_purged_at: null,
+                              note: "policy enabled; purge runs only via explicit maintenance/CLI",
+                            },
               redaction: {
                 fields: ["ml_reason", "reason"],
                 secret_fields: ["api_key", "token", "secret", "password"],
