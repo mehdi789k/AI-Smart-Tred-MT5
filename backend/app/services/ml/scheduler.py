@@ -208,6 +208,7 @@ def run_training_job(
     min_bars: int = MIN_BARS,
     auto_promote: bool = False,
     max_model_bytes: int | None = None,
+    model_type: str = "logistic_regression",
 ) -> dict[str, Any]:
     """Train/register/promote for one key, safely and idempotently.
 
@@ -258,6 +259,7 @@ def run_training_job(
         trained = train_model(
             bars,
             max_model_bytes=max_model_bytes,
+            model_type=model_type,
         )
         validate_model_schema(
             trained.feature_columns,
@@ -267,7 +269,7 @@ def run_training_job(
         run = MlTrainingRun(
             symbol=symbol,
             timeframe=timeframe,
-            model_type="logistic_regression",
+            model_type=model_type,
             feature_columns=list(trained.feature_columns),
             metrics=dict(trained.metrics),
             artifact_sha256=hashlib.sha256(trained.artifact).hexdigest(),

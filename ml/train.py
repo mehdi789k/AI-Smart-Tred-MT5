@@ -5,11 +5,16 @@ from app.services.ml.train import (
     InsufficientTrainingDataError,
     ModelTooLargeError,
     TrainedModel,
+    build_trade_training_set,
     build_training_set,
     deserialize_model,
+    load_bars,
+    load_closed_trades,
     serialize_model,
     train_and_persist,
+    train_and_persist_from_trades,
     train_model,
+    train_model_from_trades,
 )
 
 __all__ = [
@@ -17,9 +22,14 @@ __all__ = [
     "InsufficientTrainingDataError",
     "ModelTooLargeError",
     "TrainedModel",
+    "build_trade_training_set",
     "build_training_set",
     "deserialize_model",
+    "load_bars",
+    "load_closed_trades",
     "serialize_model",
     "train_and_persist",
+    "train_and_persist_from_trades",
     "train_model",
+    "train_model_from_trades",
 ]

@@ -1,20 +1,28 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import numpy as np
 import pytest
 from app.api.routes import ml as ml_router
 from app.core.db import get_db
 from app.main import app
 from app.models import Base, MlTrainingRun
+from app.models.bar import Bar
+from app.models.paper import PaperTrade
+from app.models.strategy import Strategy
+from app.models.symbol import Symbol
 from app.services.auth import create_user
 from app.services.ml.train import (
     MAX_MODEL_BYTES,
     InsufficientTrainingDataError,
     ModelTooLargeError,
+    build_trade_training_set,
     deserialize_model,
     serialize_model,
     train_and_persist,
     train_model,
+    train_model_from_trades,
 )
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, func, select
@@ -94,6 +102,71 @@ def _bars(n_rows: int = 300) -> list[dict[str, float]]:
     return bars
 
 
+def _timed_bars(n_rows: int = 300) -> list[dict[str, object]]:
+    bars = _bars(n_rows)
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    return [
+        {**bar, "utc_time": start + timedelta(minutes=index)}
+        for index, bar in enumerate(bars)
+    ]
+
+
+def _seed_closed_trades(
+    db,
+    *,
+    symbol: str = "EURUSD",
+    timeframe: str = "M1",
+    n_trades: int = 40,
+) -> None:
+    symbol_row = Symbol(mt5_symbol=symbol, is_whitelist=True)
+    db.add(symbol_row)
+    db.flush()
+    for index, bar in enumerate(_bars(300)):
+        db.add(
+            Bar(
+                symbol_id=symbol_row.id,
+                timeframe=timeframe,
+                utc_time=datetime(2026, 1, 1, tzinfo=UTC)
+                + timedelta(minutes=index),
+                open=float(bar["open"]),
+                high=float(bar["high"]),
+                low=float(bar["low"]),
+                close=float(bar["close"]),
+                volume=float(bar["volume"]),
+            )
+        )
+    strategy = Strategy(
+        name="test-strategy",
+        type="sma",
+        symbol=symbol,
+        timeframe=timeframe,
+        parameters={},
+        enabled=True,
+    )
+    db.add(strategy)
+    db.flush()
+    start = datetime(2026, 1, 1, tzinfo=UTC) + timedelta(minutes=50)
+    for index in range(n_trades):
+        entry = start + timedelta(minutes=index * 5)
+        db.add(
+            PaperTrade(
+                order_id=index + 1,
+                strategy_id=strategy.id,
+                symbol=symbol,
+                side="buy",
+                volume=1.0,
+                entry_time=entry,
+                entry_price=1.0,
+                exit_time=entry + timedelta(minutes=5),
+                exit_price=1.01 if index % 2 == 0 else 0.99,
+                net_pnl=1.0 if index % 2 == 0 else -1.0,
+                status="closed",
+                created_at=entry,
+            )
+        )
+    db.commit()
+
+
 def _count_runs() -> int:
     db = TestingSessionLocal()
     try:
@@ -116,6 +189,25 @@ def test_train_persists_metrics_and_small_artifact() -> None:
     assert restored["metadata"]["feature_columns"] == trained.feature_columns
 
 
+@pytest.mark.parametrize(
+    "model_type",
+    ["logistic_regression", "random_forest", "gradient_boosting"],
+)
+def test_model_variants_train_and_serialize(model_type: str) -> None:
+    trained = train_model(_bars(300), model_type=model_type)
+
+    assert trained.metadata["model_type"] == model_type
+    assert len(trained.artifact) <= MAX_MODEL_BYTES
+    restored = deserialize_model(trained.artifact)
+    assert restored["metadata"]["model_type"] == model_type
+    assert restored["metadata"]["feature_columns"] == trained.feature_columns
+
+
+def test_unsupported_model_type_is_rejected() -> None:
+    with pytest.raises(ValueError, match="unsupported model_type"):
+        train_model(_bars(120), model_type="svm")
+
+
 def test_train_and_persist_writes_one_row() -> None:
     db = TestingSessionLocal()
     try:
@@ -132,6 +224,68 @@ def test_train_and_persist_writes_one_row() -> None:
     assert run.artifact_bytes == len(artifact)
     assert run.artifact_sha256 == __import__("hashlib").sha256(artifact).hexdigest()
     assert run.artifact_bytes <= MAX_MODEL_BYTES
+    assert _count_runs() == 1
+
+
+def test_trade_training_set_uses_entry_features_and_labels() -> None:
+    bars = _timed_bars(300)
+    trades = [
+        {
+            "entry_time": bars[index]["utc_time"],
+            "exit_time": bars[index + 5]["utc_time"],
+            "net_pnl": 1.0 if index % 2 == 0 else -1.0,
+        }
+        for index in range(50, 250, 5)
+    ]
+
+    matrix, targets, feature_columns = build_trade_training_set(bars, trades)
+
+    assert len(matrix) == len(trades)
+    assert len(feature_columns) > 0
+    assert set(targets.unique()) == {0, 1}
+    assert not matrix.isna().any().any()
+
+
+def test_train_model_from_trades_persists_trade_sample_kind() -> None:
+    bars = _timed_bars(300)
+    trades = [
+        {
+            "entry_time": bars[index]["utc_time"],
+            "exit_time": bars[index + 5]["utc_time"],
+            "net_pnl": 1.0 if index % 2 == 0 else -1.0,
+        }
+        for index in range(50, 250, 5)
+    ]
+
+    trained = train_model_from_trades(bars, trades, model_type="random_forest")
+
+    assert trained.metadata["sample_kind"] == "trades"
+    assert trained.metadata["model_type"] == "random_forest"
+    assert len(trained.artifact) <= MAX_MODEL_BYTES
+    restored = deserialize_model(trained.artifact)
+    assert restored["metadata"]["sample_kind"] == "trades"
+
+
+def test_api_trains_from_closed_trades(client: TestClient) -> None:
+    db = TestingSessionLocal()
+    try:
+        _seed_closed_trades(db)
+    finally:
+        db.close()
+
+    response = client.post(
+        "/api/ml/training/runs/from-trades",
+        json={
+            "symbol": "EURUSD",
+            "timeframe": "M1",
+            "model_type": "gradient_boosting",
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["model_type"] == "gradient_boosting"
+    assert body["status"] == "completed"
     assert _count_runs() == 1
 
 
@@ -183,6 +337,19 @@ def test_api_creates_run_and_rejects_oversize(client: TestClient) -> None:
     assert body["metrics"]["n_val"] > 0
     assert _count_runs() == 1
 
+    variant = client.post(
+        "/api/ml/training/runs",
+        json={
+            "symbol": "EURUSD",
+            "timeframe": "M1",
+            "bars": _bars(300),
+            "model_type": "random_forest",
+        },
+    )
+    assert variant.status_code == 201, variant.text
+    assert variant.json()["model_type"] == "random_forest"
+    assert _count_runs() == 2
+
     oversize = client.post(
         "/api/ml/training/runs",
         json={
@@ -193,7 +360,7 @@ def test_api_creates_run_and_rejects_oversize(client: TestClient) -> None:
         },
     )
     assert oversize.status_code == 422
-    assert _count_runs() == 1
+    assert _count_runs() == 2
 
 
 def test_api_rejects_insufficient_data(client: TestClient) -> None:

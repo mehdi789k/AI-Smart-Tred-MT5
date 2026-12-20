@@ -8,6 +8,7 @@ allowed; the backup API never allows production restore.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -16,15 +17,18 @@ import shutil
 import sqlite3
 import subprocess
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine, make_url
 
 _PG_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
+_ENCRYPTION_MAGIC = b"ASTAENC1\n"
 
 
 class BackupError(RuntimeError):
@@ -44,6 +48,9 @@ class BackupManifest:
     retention_days: int = 14
     table_count: int | None = None
     scope: str = "full"
+    encrypted: bool = False
+    offsite: bool = False
+    plaintext_sha256: str | None = None
 
 
 def _sha256(path: Path) -> str:
@@ -52,6 +59,123 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def load_encryption_key(settings: Any) -> bytes:
+    """Load a 32-byte key from the configured environment variable."""
+    variable = getattr(settings, "backup_encryption_key_env", "BACKUP_ENCRYPTION_KEY")
+    value = os.environ.get(variable)
+    if not value:
+        raise BackupError("encryption_key_missing")
+    try:
+        key = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+    except Exception as exc:  # noqa: BLE001 - normalize malformed key
+        raise BackupError("encryption_key_invalid") from exc
+    if len(key) != 32:
+        raise BackupError("encryption_key_invalid")
+    return key
+
+
+def encrypt_bytes(plaintext: bytes, key: bytes) -> bytes:
+    nonce = os.urandom(12)
+    ciphertext = AESGCM(key).encrypt(nonce, plaintext, _ENCRYPTION_MAGIC)
+    return _ENCRYPTION_MAGIC + nonce + ciphertext
+
+
+def decrypt_bytes(blob: bytes, key: bytes) -> bytes:
+    if not blob.startswith(_ENCRYPTION_MAGIC):
+        raise BackupError("bad_encryption_magic")
+    nonce = blob[len(_ENCRYPTION_MAGIC): len(_ENCRYPTION_MAGIC) + 12]
+    ciphertext = blob[len(_ENCRYPTION_MAGIC) + 12:]
+    try:
+        return AESGCM(key).decrypt(nonce, ciphertext, _ENCRYPTION_MAGIC)
+    except InvalidTag as exc:
+        raise BackupError("decryption_failed") from exc
+
+
+def encrypt_file(source: Path, target: Path, key: bytes) -> tuple[str, int]:
+    blob = encrypt_bytes(source.read_bytes(), key)
+    target.write_bytes(blob)
+    return _sha256(target), len(blob)
+
+
+def decrypt_file(source: Path, target: Path, key: bytes) -> str:
+    plaintext = decrypt_bytes(source.read_bytes(), key)
+    target.write_bytes(plaintext)
+    return _sha256(target)
+
+
+def create_offsite_backup(
+    backup: BackupManifest,
+    backup_path: Path,
+    key: bytes,
+    offsite_dir: Path,
+) -> BackupManifest:
+    """Encrypt a staging backup into the configured offsite directory."""
+    backup_path = Path(backup_path)
+    plaintext_sha = _sha256(backup_path)
+    if plaintext_sha != backup.sha256:
+        raise BackupError("checksum_mismatch")
+    offsite_dir.mkdir(parents=True, exist_ok=True)
+    archive = offsite_dir / f"{backup.id}.enc"
+    cipher_sha, size = encrypt_file(backup_path, archive, key)
+    manifest = replace(
+        backup,
+        file=archive.name,
+        sha256=cipher_sha,
+        size_bytes=size,
+        encrypted=True,
+        offsite=True,
+        plaintext_sha256=plaintext_sha,
+    )
+    _write_manifest(offsite_dir, manifest)
+    return manifest
+
+
+def list_offsite_backups(offsite_dir: Path) -> list[BackupManifest]:
+    if not offsite_dir.exists():
+        return []
+    manifests: list[BackupManifest] = []
+    for path in sorted(offsite_dir.glob("manifest-*.json")):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            manifest = _manifest_from_payload(payload)
+        except (OSError, json.JSONDecodeError, KeyError, ValueError):
+            continue
+        if manifest.offsite and manifest.encrypted and (offsite_dir / manifest.file).exists():
+            manifests.append(manifest)
+    return manifests
+
+
+def restore_offsite_backup(
+    archive: Path,
+    manifest: BackupManifest,
+    target: Path,
+    key: bytes,
+    *,
+    allow_production: bool = False,
+) -> BackupManifest:
+    """Decrypt an offsite archive and restore it to a staging target."""
+    if not allow_production and "production" in str(target).lower():
+        raise BackupError("production_restore_blocked")
+    if _sha256(Path(archive)) != manifest.sha256:
+        raise BackupError("checksum_mismatch")
+    target = Path(target)
+    temp = target.with_name(f"{target.name}.decrypt.tmp")
+    try:
+        decrypt_file(Path(archive), temp, key)
+        if manifest.plaintext_sha256 and _sha256(temp) != manifest.plaintext_sha256:
+            raise BackupError("plaintext_checksum_mismatch")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(temp, target)
+    finally:
+        temp.unlink(missing_ok=True)
+    return replace(
+        manifest,
+        file=target.name,
+        sha256=_sha256(target),
+        size_bytes=target.stat().st_size,
+    )
 
 
 def _aware(value: datetime) -> datetime:
@@ -83,6 +207,9 @@ def _manifest_from_payload(payload: dict) -> BackupManifest:
         retention_days=int(payload.get("retention_days", 14)),
         table_count=int(payload["table_count"]) if payload.get("table_count") is not None else None,
         scope=str(payload.get("scope", "full")),
+        encrypted=bool(payload.get("encrypted", False)),
+        offsite=bool(payload.get("offsite", False)),
+        plaintext_sha256=payload.get("plaintext_sha256"),
     )
 
 

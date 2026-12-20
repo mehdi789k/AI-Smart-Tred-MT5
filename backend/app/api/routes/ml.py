@@ -23,7 +23,10 @@ from app.services.ml.train import (
     MAX_MODEL_BYTES,
     InsufficientTrainingDataError,
     ModelTooLargeError,
+    load_bars,
+    load_closed_trades,
     train_and_persist,
+    train_and_persist_from_trades,
 )
 
 router = APIRouter(prefix="/api", tags=["ml"])
@@ -61,6 +64,13 @@ class TrainingRunResponse(BaseModel):
     artifact_bytes: int
     artifact_sha256: str
     feature_columns: list[str]
+
+
+class TradeTrainingRequest(BaseModel):
+    symbol: str = Field(min_length=1, max_length=128)
+    timeframe: str = Field(min_length=1, max_length=16)
+    model_type: str = "logistic_regression"
+    max_model_bytes: int | None = Field(default=None, gt=0)
 
 
 class ModelRegisterRequest(BaseModel):
@@ -170,6 +180,49 @@ def create_training_run(
             horizon=payload.horizon,
             threshold=payload.threshold,
             cost_bps=payload.cost_bps,
+            max_model_bytes=payload.max_model_bytes,
+        )
+    except ModelTooLargeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except InsufficientTrainingDataError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    return TrainingRunResponse(
+        id=run.id,
+        symbol=run.symbol,
+        timeframe=run.timeframe,
+        model_type=run.model_type,
+        status=run.status,
+        metrics=run.metrics,
+        artifact_bytes=run.artifact_bytes,
+        artifact_sha256=run.artifact_sha256,
+        feature_columns=run.feature_columns,
+    )
+
+
+@router.post(
+    "/ml/training/runs/from-trades",
+    response_model=TrainingRunResponse,
+    status_code=201,
+)
+def create_training_run_from_trades(
+    user: Annotated[User, Depends(current_user)],
+    payload: TradeTrainingRequest,
+    db: DbSession,
+) -> TrainingRunResponse:
+    """Train a model from closed paper/backtest trades for a symbol/timeframe."""
+    bars = load_bars(db, symbol=payload.symbol, timeframe=payload.timeframe)
+    trades = load_closed_trades(db, symbol=payload.symbol, timeframe=payload.timeframe)
+    try:
+        run, _artifact = train_and_persist_from_trades(
+            db,
+            symbol=payload.symbol,
+            timeframe=payload.timeframe,
+            bars=bars,
+            trades=trades,
+            model_type=payload.model_type,
             max_model_bytes=payload.max_model_bytes,
         )
     except ModelTooLargeError as exc:

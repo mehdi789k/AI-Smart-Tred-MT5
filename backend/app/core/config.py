@@ -39,8 +39,10 @@ class Settings(BaseSettings):
     log_max_bytes: int = 10_000_000
     log_backup_count: int = 5
     backup_dir: Path = PROJECT_ROOT / "backups"
+    backup_offsite_dir: Path = PROJECT_ROOT / "backups" / "offsite"
     backup_retention_days: int = 14
     backup_staging_database: str = "ai_smart_trading_restore"
+    backup_encryption_key_env: str = "BACKUP_ENCRYPTION_KEY"
 
     mt5_terminal_path: str = r"C:\Program Files\MetaTrader 5\terminal64.exe"
     mt5_login: str | None = None

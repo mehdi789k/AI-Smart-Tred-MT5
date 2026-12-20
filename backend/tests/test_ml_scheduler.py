@@ -84,6 +84,34 @@ def test_repeated_job_with_same_data_is_idempotent(session_factory) -> None:
         session.close()
 
 
+def test_scheduler_records_requested_model_type(session_factory) -> None:
+    session = session_factory()
+    try:
+        result = run_training_job(
+            session,
+            symbol="EURUSD",
+            timeframe="M1",
+            bars=_bars(300, seed=8),
+            owner="w1",
+            auto_promote=True,
+            model_type="gradient_boosting",
+        )
+        assert result["status"] == "trained"
+        assert result["promoted"] is True
+
+        run = session.execute(
+            select(MlTrainingRun).order_by(MlTrainingRun.id.desc()).limit(1)
+        ).scalars().first()
+        assert run is not None
+        assert run.model_type == "gradient_boosting"
+
+        active = _active(session)
+        assert active is not None
+        assert active.model_type == "gradient_boosting"
+    finally:
+        session.close()
+
+
 def test_lock_prevents_concurrent_execution(session_factory) -> None:
     holder = session_factory()
     other = session_factory()

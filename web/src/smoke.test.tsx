@@ -76,8 +76,11 @@ const apiFetch = vi.hoisted(() =>
       ];
     }
     if (path === "/api/symbols") {
-      return [{ id: 1, symbol: "EURUSD", display_name: "EURUSD" }];
-    }
+          return [
+            { id: 1, symbol: "EURUSD", display_name: "EURUSD" },
+            { id: 2, symbol: "TESTUSD_l", display_name: "TESTUSD_l" },
+          ];
+        }
     if (path.startsWith("/api/symbols/EURUSD/settings")) {
           return {
             symbol: "EURUSD",
@@ -279,6 +282,9 @@ const apiFetch = vi.hoisted(() =>
           },
         ],
       };
+    }
+    if (path === "/api/backups/offsite") {
+      return [];
     }
     if (path === "/api/backups") {
       return [
@@ -521,15 +527,27 @@ describe("dashboard smoke", () => {
     await user.click(screen.getByRole("button", { name: "افزودن به وایت لیست" }));
 
     await waitFor(() => {
-      const postCall = apiFetch.mock.calls.find(
-        ([path, init]) => path === "/api/symbols" && init?.method === "POST",
-      );
-      expect(postCall).toBeDefined();
-      expect(JSON.parse(String(postCall?.[1]?.body))).toEqual({
-        symbol: "TESTUSD_l",
+          const postCall = apiFetch.mock.calls.find(
+            ([path, init]) => path === "/api/symbols" && init?.method === "POST",
+          );
+          expect(postCall).toBeDefined();
+          expect(JSON.parse(String(postCall?.[1]?.body))).toEqual({
+            symbol: "TESTUSD_l",
+          });
+        });
+
+        const deleteButton = await screen.findByRole("button", {
+          name: /حذف TESTUSD_l/,
+        });
+        await user.click(deleteButton);
+        await waitFor(() => {
+          const deleteCall = apiFetch.mock.calls.find(
+            ([path, init]) =>
+              path === "/api/symbols/TESTUSD_l" && init?.method === "DELETE",
+          );
+          expect(deleteCall).toBeDefined();
+        });
       });
-    });
-  });
 
   it("switches the UI to English and LTR", async () => {
     const user = userEvent.setup();

@@ -205,6 +205,7 @@ export default function Settings() {
                 {row.is_whitelist ? <span className="text-emerald-300">✓</span> : null}
                 <button
                   type="button"
+                  aria-label={`${t("common.edit")} ${row.symbol}`}
                   onClick={() => setSymbol(row.symbol)}
                   className="text-slate-300 underline"
                 >
@@ -213,6 +214,7 @@ export default function Settings() {
                 <button
                   type="button"
                   disabled={busy}
+                  aria-label={`${t("common.delete")} ${row.symbol}`}
                   onClick={() => void removeSymbol(row.symbol)}
                   className="text-rose-300 disabled:opacity-50"
                 >
