@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -23,6 +23,7 @@ from app.services.ml.train import (
     MAX_MODEL_BYTES,
     InsufficientTrainingDataError,
     ModelTooLargeError,
+    deserialize_model,
     load_bars,
     load_closed_trades,
     train_and_persist,
@@ -61,6 +62,7 @@ class TrainingRunResponse(BaseModel):
     model_type: str
     status: str
     metrics: dict[str, float]
+    metadata: dict[str, Any]
     artifact_bytes: int
     artifact_sha256: str
     feature_columns: list[str]
@@ -87,6 +89,7 @@ class ModelResponse(BaseModel):
     is_active: bool
     schema_version: str
     metrics: dict[str, float]
+    metadata: dict[str, Any]
     artifact_bytes: int
     artifact_sha256: str
     feature_columns: list[str]
@@ -141,6 +144,30 @@ def list_models_endpoint(
     return [_model_response(model) for model in models]
 
 
+def _artifact_metadata(blob: bytes) -> dict[str, Any]:
+    try:
+        payload = deserialize_model(blob)
+    except Exception:
+        return {}
+    metadata = payload.get("metadata")
+    return metadata if isinstance(metadata, dict) else {}
+
+
+def _run_response(run: MlTrainingRun) -> TrainingRunResponse:
+    return TrainingRunResponse(
+        id=run.id,
+        symbol=run.symbol,
+        timeframe=run.timeframe,
+        model_type=run.model_type,
+        status=run.status,
+        metrics=run.metrics,
+        metadata=_artifact_metadata(run.artifact),
+        artifact_bytes=run.artifact_bytes,
+        artifact_sha256=run.artifact_sha256,
+        feature_columns=run.feature_columns,
+    )
+
+
 def _model_response(model: MlModel) -> ModelResponse:
     return ModelResponse(
         id=model.id,
@@ -152,6 +179,7 @@ def _model_response(model: MlModel) -> ModelResponse:
         is_active=model.is_active,
         schema_version=model.schema_version,
         metrics=model.metrics,
+        metadata=_artifact_metadata(model.artifact),
         artifact_bytes=model.artifact_bytes,
         artifact_sha256=model.artifact_sha256,
         feature_columns=model.feature_columns,
@@ -189,17 +217,7 @@ def create_training_run(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    return TrainingRunResponse(
-        id=run.id,
-        symbol=run.symbol,
-        timeframe=run.timeframe,
-        model_type=run.model_type,
-        status=run.status,
-        metrics=run.metrics,
-        artifact_bytes=run.artifact_bytes,
-        artifact_sha256=run.artifact_sha256,
-        feature_columns=run.feature_columns,
-    )
+    return _run_response(run)
 
 
 @router.post(
@@ -232,17 +250,7 @@ def create_training_run_from_trades(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    return TrainingRunResponse(
-        id=run.id,
-        symbol=run.symbol,
-        timeframe=run.timeframe,
-        model_type=run.model_type,
-        status=run.status,
-        metrics=run.metrics,
-        artifact_bytes=run.artifact_bytes,
-        artifact_sha256=run.artifact_sha256,
-        feature_columns=run.feature_columns,
-    )
+    return _run_response(run)
 
 
 @router.get("/ml/training/runs/{run_id}", response_model=TrainingRunResponse)
@@ -254,17 +262,7 @@ def get_training_run(
     run = db.get(MlTrainingRun, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="training run not found")
-    return TrainingRunResponse(
-        id=run.id,
-        symbol=run.symbol,
-        timeframe=run.timeframe,
-        model_type=run.model_type,
-        status=run.status,
-        metrics=run.metrics,
-        artifact_bytes=run.artifact_bytes,
-        artifact_sha256=run.artifact_sha256,
-        feature_columns=run.feature_columns,
-    )
+    return _run_response(run)
 
 
 @router.get("/ml/training/runs", response_model=list[TrainingRunResponse])
@@ -273,20 +271,7 @@ def list_training_runs(
     db: DbSession,
 ) -> list[TrainingRunResponse]:
     runs = db.query(MlTrainingRun).order_by(MlTrainingRun.id).all()
-    return [
-        TrainingRunResponse(
-            id=run.id,
-            symbol=run.symbol,
-            timeframe=run.timeframe,
-            model_type=run.model_type,
-            status=run.status,
-            metrics=run.metrics,
-            artifact_bytes=run.artifact_bytes,
-            artifact_sha256=run.artifact_sha256,
-            feature_columns=run.feature_columns,
-        )
-        for run in runs
-    ]
+    return [_run_response(run) for run in runs]
 
 
 def default_max_model_bytes() -> int:

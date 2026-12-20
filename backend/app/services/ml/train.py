@@ -8,11 +8,14 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
+import platform
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 import joblib
+import numpy as np
 import pandas as pd
 from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
@@ -25,13 +28,21 @@ from app.models.ml import MlTrainingRun
 from app.models.paper import PaperTrade
 from app.models.strategy import Strategy
 from app.models.symbol import Symbol
-from ml.features import add_features
+from ml.features import add_features, causal_feature_check
 from ml.label import make_labels
 from ml.split import time_series_split
 
 MAX_MODEL_BYTES = 1024 * 1024  # 1 MiB
 SCHEMA_VERSION = "1"
 MODEL_TYPES = ("logistic_regression", "random_forest", "gradient_boosting")
+FEATURE_CONFIG = {
+    "fast": 10,
+    "slow": 20,
+    "atr_period": 14,
+    "volatility_window": 20,
+    "volume_window": 20,
+}
+LEAKAGE_CUTOFF_FRACTION = 0.5
 
 _REQUIRED_BAR_COLUMNS = ("open", "high", "low", "close")
 
@@ -41,6 +52,10 @@ class ModelTooLargeError(ValueError):
 
 
 class InsufficientTrainingDataError(ValueError):
+    pass
+
+
+class LeakageError(ValueError):
     pass
 
 
@@ -81,7 +96,9 @@ def build_training_set(
     matrix = features[feature_columns].astype(float)
     mask = matrix.notna().all(axis=1) & labels.notna()
     matrix = matrix.loc[mask]
-    targets = labels.loc[mask].astype(int)
+    # The baseline classifier and its binary metrics use a two-class label:
+    # a positive forward return is 1, everything else (flat/short) is 0.
+    targets = (labels.loc[mask] > 0).astype("int64")
     if len(matrix) < 10:
         raise InsufficientTrainingDataError(
             f"need at least 10 usable rows, got {len(matrix)}"
@@ -94,6 +111,97 @@ def _bars_to_frame_with_time(bars: list[dict[str, Any]]) -> pd.DataFrame:
     if "utc_time" in frame.columns:
         frame["utc_time"] = pd.to_datetime(frame["utc_time"], utc=True, errors="coerce")
     return frame
+
+
+def _as_utc_timestamp(value: Any) -> pd.Timestamp | None:
+    timestamp = pd.Timestamp(value)
+    if timestamp is pd.NaT:
+        return None
+    if timestamp.tzinfo is None:
+        return timestamp.tz_localize("UTC")
+    return timestamp.tz_convert("UTC")
+
+
+def _bar_range(
+    bars: list[dict[str, Any]],
+) -> tuple[str | None, str | None]:
+    if not bars:
+        return None, None
+    frame = _bars_to_frame_with_time(bars)
+    if "utc_time" not in frame.columns:
+        return None, None
+    times = pd.to_datetime(frame["utc_time"], utc=True, errors="coerce").dropna()
+    if times.empty:
+        return None, None
+    return times.min().isoformat(), times.max().isoformat()
+
+
+def _trade_range(
+    trades: list[dict[str, Any]],
+) -> tuple[str | None, str | None]:
+    times: list[pd.Timestamp] = []
+    for trade in trades:
+        for key in ("entry_time", "exit_time"):
+            value = trade.get(key)
+            if value is not None:
+                timestamp = _as_utc_timestamp(value)
+                if timestamp is not None:
+                    times.append(timestamp)
+    if not times:
+        return None, None
+    return min(times).isoformat(), max(times).isoformat()
+
+
+def _json_default(value: Any) -> Any:
+    if isinstance(value, (datetime, pd.Timestamp)):
+        return value.isoformat()
+    if isinstance(value, np.generic):
+        return value.item()
+    return str(value)
+
+
+def compute_training_fingerprint(
+    bars: list[dict[str, Any]],
+    trades: list[dict[str, Any]] | None = None,
+    *,
+    sample_kind: str = "bars",
+) -> str:
+    """Deterministic fingerprint for a training sample.
+
+    Bars-only input matches the scheduler's historical fingerprint format so
+    idempotency/unchanged-data checks keep working. Trade input includes both
+    bars and trades so a trade label change produces a new run.
+    """
+    if trades is None and sample_kind == "bars":
+        payload = json.dumps(
+            bars, sort_keys=True, separators=(",", ":"), default=_json_default
+        )
+        return sha256(payload.encode("utf-8"))
+    payload = {
+        "sample_kind": sample_kind,
+        "bars": bars,
+        "trades": trades or [],
+    }
+    return sha256(
+        json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), default=_json_default
+        ).encode("utf-8")
+    )
+
+
+def _causal_cutoff(bars: list[dict[str, Any]]) -> int:
+    if len(bars) < 3:
+        return 0
+    return max(0, min(len(bars) - 2, int(len(bars) * LEAKAGE_CUTOFF_FRACTION)))
+
+
+def _causal_check(bars: list[dict[str, Any]], cutoff: int | None = None) -> bool:
+    frame = _bars_to_frame_with_time(bars)
+    if cutoff is None:
+        cutoff = _causal_cutoff(bars)
+    if cutoff < 0 or cutoff >= len(frame) - 1:
+        return True
+    return causal_feature_check(frame, cutoff, feature_builder=add_features, seed=0)
 
 
 def build_trade_training_set(
@@ -222,8 +330,8 @@ def load_closed_trades(
     return records
 
 
-def _split_indices(n_rows: int, *, horizon: int) -> tuple[slice, slice]:
-    splits = time_series_split(
+def _split_indices(n_rows: int, *, horizon: int) -> dict[str, slice]:
+    return time_series_split(
         n_rows,
         train_frac=0.6,
         val_frac=0.2,
@@ -231,22 +339,25 @@ def _split_indices(n_rows: int, *, horizon: int) -> tuple[slice, slice]:
         purge=horizon,
         embargo=1,
     )
-    return splits["train"], splits["val"]
 
 
 def _evaluate(
     model: Any,
     matrix: pd.DataFrame,
     targets: pd.Series,
+    *,
+    prefix: str,
 ) -> dict[str, float]:
     predictions = model.predict(matrix)
     return {
-        "accuracy": float(accuracy_score(targets, predictions)),
-        "precision": float(precision_score(targets, predictions, zero_division=0)),
-        "recall": float(recall_score(targets, predictions, zero_division=0)),
-        "f1": float(f1_score(targets, predictions, zero_division=0)),
-        "n_val": int(len(targets)),
-        "positive_rate": float(targets.mean()),
+        f"{prefix}_accuracy": float(accuracy_score(targets, predictions)),
+        f"{prefix}_precision": float(
+            precision_score(targets, predictions, zero_division=0)
+        ),
+        f"{prefix}_recall": float(recall_score(targets, predictions, zero_division=0)),
+        f"{prefix}_f1": float(f1_score(targets, predictions, zero_division=0)),
+        f"n_{prefix}": float(len(targets)),
+        f"{prefix}_positive_rate": float(targets.mean()),
     }
 
 
@@ -260,6 +371,11 @@ def _fit_model(
     cost_bps: float,
     sample_kind: str,
     max_model_bytes: int,
+    bars: list[dict[str, Any]] | None = None,
+    trades: list[dict[str, Any]] | None = None,
+    data_fingerprint: str | None = None,
+    verify_leakage: bool = True,
+    trained_by: str = "api",
 ) -> TrainedModel:
     if model_type not in MODEL_TYPES:
         raise ValueError(f"unsupported model_type: {model_type}")
@@ -267,14 +383,23 @@ def _fit_model(
         raise ValueError("horizon must be >= 1")
 
     try:
-        train_slice, val_slice = _split_indices(len(matrix), horizon=horizon)
+        splits = _split_indices(len(matrix), horizon=horizon)
     except ValueError as exc:
         raise InsufficientTrainingDataError(str(exc)) from exc
 
+    train_slice, val_slice, test_slice = (
+        splits["train"],
+        splits["val"],
+        splits["test"],
+    )
     X_train, y_train = matrix.iloc[train_slice], targets.iloc[train_slice]
     X_val, y_val = matrix.iloc[val_slice], targets.iloc[val_slice]
-    if len(X_train) < 5 or len(X_val) < 2:
-        raise InsufficientTrainingDataError("train/val split produced too few rows")
+    X_test, y_test = matrix.iloc[test_slice], targets.iloc[test_slice]
+    if len(X_train) < 5 or len(X_val) < 2 or len(X_test) < 2:
+        raise InsufficientTrainingDataError(
+            "train/val/test split produced too few rows "
+            f"(train={len(X_train)}, val={len(X_val)}, test={len(X_test)})"
+        )
 
     if model_type == "logistic_regression":
         model = LogisticRegression(max_iter=1000)
@@ -293,26 +418,109 @@ def _fit_model(
         )
     model.fit(X_train, y_train)
 
-    metrics = _evaluate(model, X_val, y_val)
-    baseline = float(max(y_train.mean(), 1.0 - y_train.mean()))
-    metrics["baseline_accuracy"] = baseline
-    metrics["overfit_gap"] = metrics["accuracy"] - baseline
+    val_metrics = _evaluate(model, X_val, y_val, prefix="val")
+    test_metrics = _evaluate(model, X_test, y_test, prefix="test")
+    baseline_train = float(max(y_train.mean(), 1.0 - y_train.mean()))
+    baseline_test = float(max(y_test.mean(), 1.0 - y_test.mean()))
 
+    metrics: dict[str, float] = {
+        "accuracy": val_metrics["val_accuracy"],
+        "precision": val_metrics["val_precision"],
+        "recall": val_metrics["val_recall"],
+        "f1": val_metrics["val_f1"],
+        "n_val": val_metrics["n_val"],
+        "positive_rate": float(y_train.mean()),
+        "test_accuracy": test_metrics["test_accuracy"],
+        "test_precision": test_metrics["test_precision"],
+        "test_recall": test_metrics["test_recall"],
+        "test_f1": test_metrics["test_f1"],
+        "n_test": test_metrics["n_test"],
+        "test_positive_rate": test_metrics["test_positive_rate"],
+        "n_train": float(len(X_train)),
+        "n_rows": float(len(matrix)),
+        "baseline_accuracy": baseline_train,
+        "test_baseline_accuracy": baseline_test,
+        "overfit_gap": float(val_metrics["val_accuracy"] - baseline_train),
+        "test_overfit_gap": float(test_metrics["test_accuracy"] - baseline_test),
+    }
+
+    leakage_ok = True
+    if bars is not None and verify_leakage:
+        leakage_ok = _causal_check(bars, _causal_cutoff(bars))
+        if not leakage_ok:
+            raise LeakageError("causal feature check failed")
+
+    data_start, data_end = _bar_range(bars) if bars else (None, None)
+    trade_start, trade_end = _trade_range(trades) if trades else (None, None)
+    fingerprint = data_fingerprint or compute_training_fingerprint(
+        bars or [], trades, sample_kind=sample_kind
+    )
     feature_columns = list(matrix.columns)
     metadata: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "model_type": model_type,
+        "sample_kind": sample_kind,
         "horizon": horizon,
         "threshold": threshold,
         "cost_bps": cost_bps,
-        "sample_kind": sample_kind,
         "feature_columns": feature_columns,
-        "n_train": int(len(X_train)),
-        "n_val": int(len(X_val)),
-        "train_rows": [int(train_slice.start), int(train_slice.stop)],
-        "val_rows": [int(val_slice.start), int(val_slice.stop)],
-        "sklearn_version": __import__("sklearn").__version__,
-        "trained_at": datetime.now(UTC).isoformat(),
+        "feature_config": FEATURE_CONFIG,
+        "label_config": {
+            "horizon": horizon,
+            "threshold": threshold,
+            "cost_bps": cost_bps,
+            "positive_label": 1,
+            "negative_label": 0,
+        },
+        "data": {
+            "source": sample_kind,
+            "rows": int(len(matrix)),
+            "bars_start_utc": data_start,
+            "bars_end_utc": data_end,
+            "trades_start_utc": trade_start,
+            "trades_end_utc": trade_end,
+            "fingerprint": fingerprint,
+        },
+        "split": {
+            "train": [int(train_slice.start), int(train_slice.stop)],
+            "val": [int(val_slice.start), int(val_slice.stop)],
+            "test": [int(test_slice.start), int(test_slice.stop)],
+            "purge": int(horizon),
+            "embargo": 1,
+            "gap": int(horizon + 1),
+            "n_train": int(len(X_train)),
+            "n_val": int(len(X_val)),
+            "n_test": int(len(X_test)),
+            "selection_metric": "val_accuracy",
+            "acceptance_metric": "test_accuracy",
+        },
+        "leakage": {
+            "causal_features": bool(leakage_ok),
+            "split_purge": True,
+            "test_after_val": bool(
+                int(test_slice.start) >= int(val_slice.stop) + horizon + 1
+            ),
+            "checks": [
+                "future_shuffle_past_features",
+                "labels_use_future_only",
+                "purge_embargo_between_splits",
+            ],
+            "pass": bool(
+                leakage_ok
+                and int(test_slice.start) >= int(val_slice.stop) + horizon + 1
+            ),
+        },
+        "provenance": {
+            "trained_at": datetime.now(UTC).isoformat(),
+            "trained_by": trained_by,
+            "app_version": "1.0.0",
+            "libraries": {
+                "python": platform.python_version(),
+                "sklearn": __import__("sklearn").__version__,
+                "pandas": pd.__version__,
+                "numpy": np.__version__,
+            },
+        },
     }
 
     artifact = serialize_model(model, metadata, max_model_bytes=max_model_bytes)
@@ -333,13 +541,22 @@ def train_model(
     threshold: float = 0.0,
     cost_bps: float = 0.0,
     max_model_bytes: int | None = None,
+    data_fingerprint: str | None = None,
+    verify_leakage: bool = True,
+    trained_by: str = "api",
 ) -> TrainedModel:
-    """Train a baseline model on a chronological train/val split.
+    """Train a baseline model on chronological train/val/test splits.
+
+    The model is fit on train, selection uses val, and test is the held-out
+    acceptance slice. Leakage is checked by rebuilding features on a frame whose
+    later rows are permuted.
 
     Raises
     ------
     InsufficientTrainingDataError
         If bars are malformed or too few rows remain after NaN masking.
+    LeakageError
+        If the causal feature check fails.
     ValueError
         If ``model_type`` is unsupported.
     ModelTooLargeError
@@ -361,6 +578,10 @@ def train_model(
         cost_bps=cost_bps,
         sample_kind="bars",
         max_model_bytes=limit,
+        bars=bars,
+        data_fingerprint=data_fingerprint,
+        verify_leakage=verify_leakage,
+        trained_by=trained_by,
     )
 
 
@@ -373,6 +594,9 @@ def train_model_from_trades(
     threshold: float = 0.0,
     cost_bps: float = 0.0,
     max_model_bytes: int | None = None,
+    data_fingerprint: str | None = None,
+    verify_leakage: bool = True,
+    trained_by: str = "api",
 ) -> TrainedModel:
     """Train on closed-trade labels with features from each trade entry bar."""
     limit = MAX_MODEL_BYTES if max_model_bytes is None else max_model_bytes
@@ -386,6 +610,11 @@ def train_model_from_trades(
         cost_bps=cost_bps,
         sample_kind="trades",
         max_model_bytes=limit,
+        bars=bars,
+        trades=trades,
+        data_fingerprint=data_fingerprint,
+        verify_leakage=verify_leakage,
+        trained_by=trained_by,
     )
 
 
@@ -398,6 +627,7 @@ def _persist_run(
     model_type: str,
     data_fingerprint: str | None = None,
 ) -> MlTrainingRun:
+    fingerprint = data_fingerprint or trained.metadata["data"]["fingerprint"]
     run = MlTrainingRun(
         symbol=symbol,
         timeframe=timeframe,
@@ -409,7 +639,7 @@ def _persist_run(
         artifact=trained.artifact,
         status="completed",
         error=None,
-        data_fingerprint=data_fingerprint,
+        data_fingerprint=fingerprint,
     )
     db.add(run)
     db.commit()
@@ -467,6 +697,9 @@ def train_and_persist(
 ) -> tuple[MlTrainingRun, bytes]:
     """Train, serialize, and persist a completed run. Returns (row, artifact)."""
     limit = MAX_MODEL_BYTES if max_model_bytes is None else max_model_bytes
+    fingerprint = data_fingerprint or compute_training_fingerprint(
+        bars, None, sample_kind="bars"
+    )
     trained = train_model(
         bars,
         model_type=model_type,
@@ -474,6 +707,8 @@ def train_and_persist(
         threshold=threshold,
         cost_bps=cost_bps,
         max_model_bytes=limit,
+        data_fingerprint=fingerprint,
+        trained_by="api",
     )
 
     # Serialization happened above; only now is a row created.
@@ -488,7 +723,7 @@ def train_and_persist(
         artifact=trained.artifact,
         status="completed",
         error=None,
-        data_fingerprint=data_fingerprint,
+        data_fingerprint=fingerprint,
     )
     db.add(run)
     db.commit()
@@ -512,6 +747,9 @@ def train_and_persist_from_trades(
 ) -> tuple[MlTrainingRun, bytes]:
     """Train/register a completed run from closed trades and their bars."""
     limit = MAX_MODEL_BYTES if max_model_bytes is None else max_model_bytes
+    fingerprint = data_fingerprint or compute_training_fingerprint(
+        bars, trades, sample_kind="trades"
+    )
     trained = train_model_from_trades(
         bars,
         trades,
@@ -520,6 +758,8 @@ def train_and_persist_from_trades(
         threshold=threshold,
         cost_bps=cost_bps,
         max_model_bytes=limit,
+        data_fingerprint=fingerprint,
+        trained_by="api",
     )
     run = _persist_run(
         db,
@@ -527,6 +767,6 @@ def train_and_persist_from_trades(
         timeframe=timeframe,
         trained=trained,
         model_type=model_type,
-        data_fingerprint=data_fingerprint,
+        data_fingerprint=fingerprint,
     )
     return run, trained.artifact

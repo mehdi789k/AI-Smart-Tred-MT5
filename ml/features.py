@@ -98,3 +98,31 @@ def future_shuffle(frame: pd.DataFrame, cutoff: int, *, seed: int = 0) -> pd.Dat
     permuted = rng.permutation(positions)
     out.iloc[positions, :] = out.iloc[permuted, :].to_numpy()
     return out
+
+
+def causal_feature_check(
+    frame: pd.DataFrame,
+    cutoff: int,
+    *,
+    feature_builder=add_features,
+    seed: int = 0,
+) -> bool:
+    """Return True when features at/before ``cutoff`` ignore later rows.
+
+    The check rebuilds features on the original frame and on a frame whose rows
+    after ``cutoff`` are permuted, then compares the prefix. A leaky feature
+    builder that reads future data fails the comparison.
+    """
+    if len(frame) < 2:
+        return True
+    cutoff = max(0, min(cutoff, len(frame) - 2))
+    features = feature_builder(frame)
+    shuffled = future_shuffle(frame, cutoff, seed=seed)
+    shuffled_features = feature_builder(shuffled)
+    left = features.loc[:cutoff].reset_index(drop=True)
+    right = shuffled_features.loc[:cutoff].reset_index(drop=True)
+    try:
+        pd.testing.assert_frame_equal(left, right, check_dtype=False)
+    except AssertionError:
+        return False
+    return True

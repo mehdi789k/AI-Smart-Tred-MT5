@@ -74,10 +74,10 @@
 | ۱۰ | بهینهسازی و اعمال تغییرات | implemented | `optimizer/run.py`، `routes/optimizer.py`، `Optimization.tsx`؛ `test_optimizer/api` | بالا | P2/S | تست optimize/apply + یک اجرا |
 | ۱۱ | حذف بکتستها | implemented | `DELETE /api/backtests/{id}`، `test_backtest_delete` (cascade/404) | بالا | P2/S | تست 204/404/cascade |
 | ۱۲ | خروجی بکتست برای تحلیل | implemented | `backtest/export.py`، route، `downloadCsv`؛ `test_backtest_export` (CSV/JSON/R) | بالا | P2/S | تست export + دانلود |
-| ۱۳ | ایجاد یادگیری ماشین مختلف | partial | `ml/train.py`/services: ۳ مدل؛ `test_model_variants_train_and_serialize`؛ `test_api_creates_run...`; UI Models؛ `ml_training_runs=0` در production DB | متوسط | P1/M | OOS/leakage/provenance + یک run واقعی/acceptance |
-| ۱۴ | چرخهٔ زمانبندیشده/سفارشی ML | partial | `ml/scheduler.py`، services، `test_ml_scheduler` (model_type)؛ `ml_training_runs=0` (اجرا واقعی ثبت نشده) | متوسط | P1/M | تست scheduler + یک job واقعی/lock/failure |
-| ۱۵ | ML از بکتستها/تریدهای تکمیلشده | partial | `build_trade_training_set`/loadها/route/UI؛ `test_api_trains_from_closed_trades` سبز؛ نیاز به dataset کامل backtest+paper و OOS/provenance | متوسط | P1/L | dataset کامل + label/provenance/OOS + run واقعی |
-| ۱۶ | ML مخصوص هر نماد/TF و ذخیره | partial | `ml/registry.py`، scheduler `_active_model`؛ `test_ml_model_registry`؛ `ml_models=0` (مدل آموزشدیده در DB production نیست) | متوسط | P1/M | train/promote/active per symbol+TF + تست (endpoint/UI دارد؛ تولید real نیست) |
+| ۱۳ | ایجاد یادگیری ماشین مختلف | partial | `ml/train.py`/services: ۳ مدل؛ `test_model_variants_train_and_serialize`؛ `test_api_creates_run...`؛ UI Models با OOS/پروونانس؛ ۳ run/model واقعی از ۱۲۹۶ ترید XRPUSD_l/M15 + 1 job M5؛ promotion/active و پوشش بیشتر ناقص | متوسط | P1/M | OOS/leakage/provenance + run واقعی/acceptance (اجرا local انجام شد؛ promotion/active و پوشش کامل باقی) |
+| ۱۴ | چرخهٔ زمانبندیشده/سفارشی ML | partial | `ml/scheduler.py`، services، `test_ml_scheduler` (model_type/metadata)؛ یک job واقعی M5 (run 4/model 4) ثبت شد؛ auto-promote/پوشش بیشتر ناقص | متوسط | P1/M | تست scheduler + job واقعی/lock/failure (اجرا local انجام شد؛ promotion/active باقی) |
+| ۱۵ | ML از بکتستها/تریدهای تکمیلشده | partial | `build_trade_training_set`/loadها/route/UI؛ `test_api_trains_from_closed_trades` سبز؛ ۱۲۹۶ ترید بستهٔ XRPUSD_l/M15 -> ۳ run/model (gradient/RF/logistic) با OOS/leakage/provenance؛ dataset فقط این کلید + M5 bars | متوسط | P1/L | dataset کامل + label/provenance/OOS + run واقعی (local انجام شد؛ پوشش/acceptance باقی) |
+| ۱۶ | ML مخصوص هر نماد/TF و ذخیره | partial | `ml/registry.py`، scheduler `_active_model`؛ `test_ml_model_registry`؛ ۴ candidate (۳ M15 trades + 1 M5 bars) در DB local؛ هیچ مدلی active/promoted نیست؛ پوشش نماد/TF ناقص | متوسط | P1/M | train/promote/active per symbol+TF + تست (endpoint/UI/tests سبز؛ promotion/active و پوشش کامل باقی) |
 | ۱۷ | امتیازدهی سفارشی استراتژی/ML | implemented | `services/scoring*.py`، routes، `test_scoring/persistence/separation`؛ `score_snapshots=0` (قابلیت/تست است) | بالا | P2/S | تست scoring + یک snapshot |
 | ۱۸ | مدیریت سرمایه/دراودان روزانه/کل/ریزش | implemented | `risk/{engine,reset}.py`، `routes/risk.py`؛ `test_risk_reset/sizing`؛ `risk_state=6`؛ live فقط با gate | بالا | P2/S | تست reset daily/total/manual/auto + live gate |
 | ۱۹ | تنظیمات جداگانهٔ هر نماد | implemented | schema `symbol_settings.py` (همهٔ فیلدها) + `Settings.tsx` (full fields/whitelist) + `test_symbol_settings` + UI test save/add/delete | بالا | P2/S | تست schema↔UI + save/delete whitelist (انجامشده) |
@@ -102,7 +102,7 @@
 - `۰۸` اجرای کد آزاد: فعلاً غیرفعال/ایزوله نیست؛ فعالکردن نیازمند runner جدا، limits، approval، checksum، rollback. (gap امنیتی، نه کار روزمره.)
 
 **P1**
-- `۱۳/۱۵/۱۶` ML: ۳ مدل و dataset تریدها/code/test هستند؛ نیاز OOS/leakage/provenance و run واقعی/acceptance؛ `ml_models=0` در production.
+- `۱۳/۱۵/۱۶` ML: OOS/leakage/provenance و runهای local واقعی انجام شد (M15 gradient 0.9023/پروونانس pass؛ M5 scheduler candidate 0.5338)؛ باقی: promotion/active با معیار، پوشش بیشتر نماد/TF، و acceptance نسبت به strategy-only؛ `ml_models` حالا ۴ candidate (بدون active) است.
 - `۲۳` لاگ سیگنال/ترید: API/UI تبها/ستونها هست؛ pagination/filter/retention/بدون راز کامل است.
 - `۲۷` i18n: فقط ۴ صفحه؛ ۹ صفحه فارسی سختکدشده؛ نیاز catalog + provider در همه + RTL/تست.
 - `۲۶` همهٔ تنظیمات: inventory کامل + audit/ثبت تغییرات.

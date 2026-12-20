@@ -260,6 +260,8 @@ def run_training_job(
             bars,
             max_model_bytes=max_model_bytes,
             model_type=model_type,
+            data_fingerprint=fingerprint,
+            trained_by="scheduler",
         )
         validate_model_schema(
             trained.feature_columns,

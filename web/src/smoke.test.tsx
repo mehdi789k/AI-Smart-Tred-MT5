@@ -335,18 +335,91 @@ const apiFetch = vi.hoisted(() =>
       };
     }
     if (path.startsWith("/api/ml/models")) {
-      return [
-        {
-          id: 1,
-          name: "demo-model",
-          status: "trained",
-          metrics: { accuracy: 0.6 },
-        },
-      ];
-    }
-    if (path.startsWith("/api/ml/training/runs")) {
-      return [{ id: 1, symbol: "EURUSD", model_type: "logreg", status: "succeeded", metrics: { accuracy: 0.6 } }];
-    }
+          return [
+            {
+              id: 1,
+              symbol: "XRPUSD_l",
+              timeframe: "M15",
+              version: 2,
+              model_type: "gradient_boosting",
+              status: "candidate",
+              is_active: false,
+              metrics: {
+                accuracy: 0.9,
+                test_accuracy: 0.9023,
+                test_precision: 0.9355,
+                test_recall: 0.7342,
+                test_f1: 0.8227,
+                n_test: 256,
+                test_baseline_accuracy: 0.6914,
+                test_overfit_gap: 0.2109,
+              },
+              metadata: {
+                data: {
+                  source: "trades",
+                  rows: 1296,
+                  bars_start_utc: "2026-10-28T12:45:00Z",
+                  bars_end_utc: "2026-12-20T00:00:00Z",
+                  trades_start_utc: "2026-10-29T01:15:00Z",
+                  trades_end_utc: "2026-12-19T19:00:00Z",
+                  fingerprint: "de4f6d41a36d6603aceb399f1faf7ebfcf59cb6b70e2a25efabe97f057973087",
+                },
+                split: {
+                  train: [0, 777],
+                  val: [779, 1038],
+                  test: [1040, 1296],
+                  purge: 1,
+                  embargo: 1,
+                  gap: 2,
+                  n_train: 777,
+                  n_val: 259,
+                  n_test: 256,
+                },
+                leakage: {
+                  pass: true,
+                  causal_features: true,
+                  test_after_val: true,
+                  checks: [
+                    "future_shuffle_past_features",
+                    "labels_use_future_only",
+                    "purge_embargo_between_splits",
+                  ],
+                },
+                provenance: {
+                  trained_at: "2026-12-20T03:37:08Z",
+                  trained_by: "api",
+                  libraries: { sklearn: "1.10.0" },
+                },
+              },
+            },
+          ];
+        }
+        if (path.startsWith("/api/ml/training/runs")) {
+          return [
+            {
+              id: 1,
+              symbol: "XRPUSD_l",
+              timeframe: "M15",
+              model_type: "gradient_boosting",
+              status: "completed",
+              metrics: {
+                test_accuracy: 0.9023,
+                test_precision: 0.9355,
+                test_recall: 0.7342,
+                test_f1: 0.8227,
+                n_test: 256,
+                test_baseline_accuracy: 0.6914,
+                test_overfit_gap: 0.2109,
+              },
+              metadata: {
+                data: { source: "trades", rows: 1296, fingerprint: "de4f6d41" },
+                split: { train: [0, 777], val: [779, 1038], test: [1040, 1296], gap: 2 },
+                leakage: { pass: true, causal_features: true },
+                provenance: { trained_at: "2026-12-20T03:37:08Z", trained_by: "api" },
+              },
+            },
+          ];
+        }
     if (path.startsWith("/api/optimize")) {
       return {
         best_params: { fast: 5, slow: 20, allow_short: true },
@@ -451,14 +524,27 @@ describe("dashboard smoke", () => {
   });
 
   it("shows settings and log pages", async () => {
-    setToken("existing-token");
-    renderApp("/settings");
-    expect(await screen.findByRole("heading", { name: "تنظیمات" })).toBeInTheDocument();
-    expect(await screen.findByText("EURUSD")).toBeInTheDocument();
+      setToken("existing-token");
+      renderApp("/settings");
+      expect(await screen.findByRole("heading", { name: "تنظیمات" })).toBeInTheDocument();
+      expect(await screen.findByText("EURUSD")).toBeInTheDocument();
 
-    renderApp("/logs");
-    expect(await screen.findByRole("heading", { name: "لاگ‌ها" })).toBeInTheDocument();
-  });
+      renderApp("/logs");
+      expect(await screen.findByRole("heading", { name: "لاگ‌ها" })).toBeInTheDocument();
+    });
+
+    it("shows OOS and provenance on the models page", async () => {
+      setToken("existing-token");
+      renderApp("/models");
+      expect(
+        await screen.findByRole("heading", { name: /مدل‌ها و آموزش/ }),
+      ).toBeInTheDocument();
+      expect((await screen.findAllByText(/دقت OOS/)).length).toBeGreaterThan(0);
+      expect((await screen.findAllByText("0.9023")).length).toBeGreaterThan(0);
+      expect(
+        (await screen.findAllByText(/منبع داده و پروونانس/)).length,
+      ).toBeGreaterThan(0);
+    });
 
   it("shows backups and restores to staging", async () => {
     const user = userEvent.setup();

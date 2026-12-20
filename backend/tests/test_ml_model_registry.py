@@ -15,7 +15,7 @@ from app.services.ml.registry import (
     register_model,
     register_model_from_run,
 )
-from app.services.ml.train import train_and_persist
+from app.services.ml.train import deserialize_model, train_and_persist
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
@@ -283,3 +283,21 @@ def test_ml_requires_auth(client: TestClient) -> None:
     client.headers.pop("Authorization")
     assert client.get("/api/ml/models").status_code == 401
     assert client.get("/api/ml/training/runs").status_code == 401
+
+
+def test_registered_model_metadata_has_oos_and_provenance() -> None:
+    run = _make_run(seed=12)
+    db = TestingSessionLocal()
+    try:
+        model = register_model_from_run(db, run)
+        assert "test_accuracy" in model.metrics
+        metadata = deserialize_model(model.artifact)["metadata"]
+        assert metadata["data"]["source"] == "bars"
+        assert metadata["data"]["fingerprint"] == run.data_fingerprint
+        assert metadata["leakage"]["pass"] is True
+        assert (
+            metadata["split"]["test"][0]
+            >= metadata["split"]["val"][1] + metadata["split"]["gap"]
+        )
+    finally:
+        db.close()

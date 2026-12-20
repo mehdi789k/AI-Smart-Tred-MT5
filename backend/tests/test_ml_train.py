@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import numpy as np
+import pandas as pd
 import pytest
 from app.api.routes import ml as ml_router
 from app.core.db import get_db
@@ -18,6 +19,8 @@ from app.services.ml.train import (
     InsufficientTrainingDataError,
     ModelTooLargeError,
     build_trade_training_set,
+    build_training_set,
+    compute_training_fingerprint,
     deserialize_model,
     serialize_model,
     train_and_persist,
@@ -28,6 +31,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+
+from ml.features import causal_feature_check
 
 engine = create_engine(
     "sqlite://",
@@ -286,6 +291,9 @@ def test_api_trains_from_closed_trades(client: TestClient) -> None:
     body = response.json()
     assert body["model_type"] == "gradient_boosting"
     assert body["status"] == "completed"
+    assert "test_accuracy" in body["metrics"]
+    assert body["metadata"]["data"]["source"] == "trades"
+    assert body["metadata"]["leakage"]["pass"] is True
     assert _count_runs() == 1
 
 
@@ -406,3 +414,115 @@ def test_pandas_frame_helper_matches_training_set() -> None:
     assert len(matrix) == len(targets)
     assert len(feature_columns) > 0
     assert not matrix.isna().any().any()
+
+
+def test_bars_training_labels_are_binary() -> None:
+    bars = _bars(200)
+    bars[100]["close"] = bars[99]["close"]
+    bars[100]["high"] = max(float(bars[99]["high"]), float(bars[100]["close"]))
+    bars[100]["low"] = min(float(bars[99]["low"]), float(bars[100]["close"]))
+
+    _matrix, targets, _features = build_training_set(bars)
+    assert set(targets.unique()) == {0, 1}
+
+
+def test_training_metrics_include_oos_and_provenance() -> None:
+    bars = _bars(300)
+    trained = train_model(bars)
+    metrics = trained.metrics
+
+    required = {
+        "test_accuracy",
+        "test_precision",
+        "test_recall",
+        "test_f1",
+        "n_test",
+        "test_positive_rate",
+        "test_baseline_accuracy",
+        "test_overfit_gap",
+        "n_rows",
+    }
+    assert required <= set(metrics)
+    assert metrics["n_test"] >= 2
+    assert 0.0 <= metrics["test_accuracy"] <= 1.0
+
+    metadata = trained.metadata
+    assert metadata["sample_kind"] == "bars"
+    assert metadata["data"]["source"] == "bars"
+    assert metadata["data"]["rows"] == int(metrics["n_rows"])
+    assert metadata["data"]["fingerprint"] == compute_training_fingerprint(
+        bars, None, sample_kind="bars"
+    )
+
+    split = metadata["split"]
+    gap = split["purge"] + split["embargo"]
+    assert split["test"][0] >= split["val"][1] + gap
+    assert split["n_test"] == int(metrics["n_test"])
+
+    leakage = metadata["leakage"]
+    assert leakage["causal_features"] is True
+    assert leakage["test_after_val"] is True
+    assert leakage["pass"] is True
+    assert metadata["feature_config"]["fast"] == 10
+    assert metadata["label_config"]["horizon"] == 1
+    assert metadata["provenance"]["libraries"]["sklearn"]
+
+
+def test_causal_feature_check_rejects_leaky_builder() -> None:
+    frame = pd.DataFrame(_bars(120))
+
+    def leaky(builder_frame: pd.DataFrame) -> pd.DataFrame:
+        out = builder_frame.copy()
+        out["future_close"] = builder_frame["close"].shift(-1)
+        return out
+
+    assert causal_feature_check(frame, 60) is True
+    assert causal_feature_check(frame, 60, feature_builder=leaky) is False
+
+
+def test_training_from_trades_metadata_includes_trade_provenance() -> None:
+    bars = _timed_bars(300)
+    trades = [
+        {
+            "entry_time": bars[index]["utc_time"],
+            "exit_time": bars[index + 5]["utc_time"],
+            "net_pnl": 1.0 if index % 2 == 0 else -1.0,
+        }
+        for index in range(50, 250, 5)
+    ]
+
+    trained = train_model_from_trades(bars, trades, model_type="random_forest")
+    metrics = trained.metrics
+    assert "test_accuracy" in metrics
+    assert metrics["n_test"] >= 2
+
+    metadata = trained.metadata
+    assert metadata["sample_kind"] == "trades"
+    assert metadata["data"]["source"] == "trades"
+    assert metadata["data"]["rows"] == len(trades)
+    assert metadata["data"]["trades_start_utc"] is not None
+    assert metadata["data"]["trades_end_utc"] is not None
+    assert metadata["data"]["fingerprint"] == compute_training_fingerprint(
+        bars, trades, sample_kind="trades"
+    )
+    assert metadata["split"]["n_test"] == int(metrics["n_test"])
+    assert metadata["leakage"]["pass"] is True
+
+
+def test_api_training_run_response_includes_metadata(client: TestClient) -> None:
+    response = client.post(
+        "/api/ml/training/runs",
+        json={
+            "symbol": "EURUSD",
+            "timeframe": "M1",
+            "bars": _bars(300),
+            "model_type": "random_forest",
+        },
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert "test_accuracy" in body["metrics"]
+    assert body["metadata"]["data"]["source"] == "bars"
+    assert body["metadata"]["leakage"]["pass"] is True
+    split = body["metadata"]["split"]
+    assert split["test"][0] >= split["val"][1] + split["gap"]

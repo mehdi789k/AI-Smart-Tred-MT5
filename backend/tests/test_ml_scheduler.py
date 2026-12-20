@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 from app.models import Base, MlModel, MlTrainingRun, MlWorkerLock, MlWorkerRun
 from app.services.ml.scheduler import acquire_lock, run_training_job
+from app.services.ml.train import deserialize_model
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
 
@@ -236,6 +237,39 @@ def test_new_data_creates_new_version_and_can_leave_it_candidate(session_factory
                 select(func.count()).select_from(MlModel).where(MlModel.is_active.is_(True))
             ).scalar_one()
             <= 1
+        )
+    finally:
+        session.close()
+
+
+def test_scheduler_run_metadata_has_oos_and_provenance(session_factory) -> None:
+    session = session_factory()
+    try:
+        result = run_training_job(
+            session,
+            symbol="EURUSD",
+            timeframe="M1",
+            bars=_bars(300, seed=10),
+            owner="w1",
+            auto_promote=False,
+        )
+        assert result["status"] == "trained"
+        run = (
+            session.execute(select(MlTrainingRun).order_by(MlTrainingRun.id.desc()).limit(1))
+            .scalars()
+            .first()
+        )
+        assert run is not None
+        assert "test_accuracy" in run.metrics
+        assert run.data_fingerprint == result["fingerprint"]
+
+        metadata = deserialize_model(run.artifact)["metadata"]
+        assert metadata["data"]["source"] == "bars"
+        assert metadata["data"]["fingerprint"] == result["fingerprint"]
+        assert metadata["leakage"]["pass"] is True
+        assert (
+            metadata["split"]["test"][0]
+            >= metadata["split"]["val"][1] + metadata["split"]["gap"]
         )
     finally:
         session.close()
