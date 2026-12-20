@@ -6,7 +6,7 @@
 
 ### ۰.۵) بهروزرسانی ۲۰۲۶-۱۲-۲۰ (کد/تست/گیتها)
 
-- commitهای کد: `d3ae13d` (ML ۳ مدل/آموزش از تریدها، endpoint `/api/ml/training/runs/from-trades`، UI Models، scheduler model_type، AES-GCM/offsite backup/routes، UI Backups، viewer لاگ decisions/execution، تست whitelist DELETE) و `78ca297` (ساخت پدر staging قبل از decrypt offsite + ۴ تست route offsite).
+- commitهای کد: `2806674` (viewer لاگ decisions/execution)؛ `d3ae13d` (ML ۳ مدل/آموزش از تریدها، endpoint `/api/ml/training/runs/from-trades`، UI Models، scheduler model_type، AES-GCM/offsite backup/routes، UI Backups، تست whitelist DELETE) و `78ca297` (ساخت پدر staging قبل از decrypt offsite + ۴ تست route offsite).
 - baseline بهروز: backend `328 passed, 1 deselected` (54.78s)؛ web `19 passed`؛ build/ruff/compile/checker سبز؛ alembic `0023_risk_account_scope (head)`.
 - offsite/encryption: AES-GCM + manifest/plaintext checksum + `POST /api/backup/offsite`، `GET /api/backups/offsite`، `POST /api/restore/offsite`؛ restore فقط staging و production 403؛ UI Backups کارت ساخت/فهرست/بازیابی staging.
 - ML/API: `test_api_trains_from_closed_trades` (dataset paper/closed trades) سبز؛ `test_model_variants_train_and_serialize` ۳ مدل؛ scheduler model_type؛ UI Models کارت آموزش از تریدها. `ml_models=0`/`ml_training_runs=0` در DB production است (فقط تست/temp DB اجرا شده؛ run واقعی/acceptance باقی).

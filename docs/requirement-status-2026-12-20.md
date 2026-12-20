@@ -2,7 +2,7 @@
 
 - **ریشه:** `D:/Nojom mali/robat metatreder5/AI Smart Tred MT5`
 - **HEAD کد:** `78ca297` (`fix(backup): ...`؛ اسناد/این گزارش commit جدا)
-- **commitهای کد این turn:** `d3ae13d` (ML چندمدل/آموزش از تریدها، بکاپ آفلاین/رمزگذاری، viewer لاگ تصمیم/اجرا، تست whitelist DELETE) و `78ca297` (حل پدر staging قبل از decrypt، تستهای route offsite).
+- **commitهای کد این turn:** `2806674` (viewer لاگ decisions/execution)؛ `d3ae13d` (ML چندمدل/آموزش از تریدها، بکاپ آفلاین/رمزگذاری، تست whitelist DELETE) و `78ca297` (حل پدر staging قبل از decrypt، تستهای route offsite).
 - **دامنه:** حسابرسی ۲۷ درخواست + تعیین شکافها؛ رفع فقط شکافهای P1/P2 کمریسک با commit محلی. live/دمو و restore production/offsite/encryption فقط با gate انسانی.
 - **تصمیمات کاربر:** ۱-c (حسابرسی + رفع همه با gate)، ۲-A (معیار سخت: کد + تست + اجرا/ران)، ۳-b (یک سفارش دمو دستی با tuple/approval جدا)، ۴-c (شامل offsite/encryption در دامنهٔ گزارش/طرح)، ۵-A (اعمال فقط P1/P2 کمریسک و commit محلی).
 - **تفسیر:** همهٔ ۲۷ در ledger و backlog؛ اجرای کد فقط برای P1/P2 کمریسک. سفارش دمو بدون tuple/approval اجرا نمیشود؛ restore production/offsite/encryption بدون ابزار/تأیید/backup اجرا نمیشود.
