@@ -2,7 +2,7 @@
 
 پلتفرمی برای جمعآوری دادهٔ انتخابی کاربر از MetaTrader 5، بکتست/بهینهسازی/یادگیری ماشین، امتیازدهی، مدیریت سرمایه و (در آینده) اجرای paper/live با کنترل ریسک و گیتهای تأیید.
 
-**وضعیت فعلی:** بنیان + paper runtime worker (T3.5) + Windows launcher (T6) + بکاپ/restore PostgreSQL staging (T4.1) + پایش/ops (T4.2). اجرای زنده سفارش وجود ندارد؛ پیش‌فرض paper-only. Backend: 216 passed؛ Frontend: 12 passed (2026-12-16)؛ T5.1 partial/blocked by credentials (مرورگر احراز هویت‌شده/full reload/فرم/login-logout با vault login) و T5.2 با مستندسازی همین محدودیت؛ برای block وضعیت/آخرین sync/پوزیشن/بکاپ/alerts در `docs/runbook.md` ببین. live trading و restore production فعال نیست.
+**وضعیت فعلی:** بنیان + paper runtime worker (T3.5) + Windows launcher (T6) + بکاپ/restore PostgreSQL staging (T4.1) + پایش/ops (T4.2). اجرای زنده سفارش وجود ندارد؛ پیش‌فرض paper-only. Backend: 328 passed؛ Frontend: 19 passed (2026-12-20)؛ T5.1 partial/blocked by credentials (مرورگر احراز هویت‌شده/full reload/فرم/login-logout با vault login) و T5.2 با مستندسازی همین محدودیت؛ برای block وضعیت/آخرین sync/پوزیشن/بکاپ/alerts در `docs/runbook.md` ببین. live trading و restore production فعال نیست.
 
 ## شروع سریع (مقطع P0)
 
