@@ -176,6 +176,56 @@ def test_no_filling_mode_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     assert result.code == "no_filling_mode"
 
 
+def test_check_selects_symbol_when_not_in_market_watch(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter = MT5Live()
+    adapter._initialized = True  # noqa: SLF001 - test fixture
+    calls: list[str] = []
+    selected: list[tuple[str, bool]] = []
+
+    def fake_symbol(self: MT5Live, symbol: str) -> SymbolInfo | None:
+        calls.append(symbol)
+        if len(calls) == 1:
+            return None
+        return SymbolInfo(
+            name=symbol,
+            contract_size=100.0,
+            volume_min=0.01,
+            volume_max=100.0,
+            volume_step=0.01,
+            digits=2,
+            point=0.01,
+        )
+
+    def fake_symbol_select(symbol: str, visible: bool) -> bool:
+        selected.append((symbol, visible))
+        return True
+
+    monkeypatch.setattr(MT5Live, "symbol", fake_symbol)
+    monkeypatch.setattr(live_module.mt5, "symbol_select", fake_symbol_select)
+    monkeypatch.setattr(
+        live_module.mt5,
+        "symbol_info_tick",
+        lambda symbol: SimpleNamespace(ask=2000.0, bid=1999.9),
+    )
+    monkeypatch.setattr(
+        live_module.mt5,
+        "symbol_info",
+        lambda symbol: SimpleNamespace(filling_mode=1),
+    )
+
+    def fake_order_check(request: object) -> tuple:
+        assert request.symbol == "XAUUSD_l"
+        return (10009, 0, 0.01, 2000.0, "ok", request)
+
+    monkeypatch.setattr(live_module.mt5, "order_check", fake_order_check)
+
+    result = adapter.check(_request())
+
+    assert result.accepted is True
+    assert calls == ["XAUUSD_l", "XAUUSD_l"]
+    assert selected == [("XAUUSD_l", True)]
+
+
 def test_close_uses_position_deal(monkeypatch: pytest.MonkeyPatch) -> None:
     adapter = _adapter(monkeypatch)
     position = PositionInfo(

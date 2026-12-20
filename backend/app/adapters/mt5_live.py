@@ -57,8 +57,8 @@ def _trade_request(
             float(volume),
             float(price),
             0.0,
-            None if sl is None else float(sl),
-            None if tp is None else float(tp),
+            0.0 if sl is None else float(sl),
+            0.0 if tp is None else float(tp),
             int(deviation),
             int(type_),
             int(type_filling),
@@ -128,6 +128,12 @@ class MT5Live(MT5Real):
             return None, "pending_not_supported"
         symbol_info = self.symbol(request.symbol)
         if symbol_info is None:
+            # Symbols in the terminal's history are not always in Market Watch;
+            # order_check/order_send fail with -2 until they are selected.
+            if not mt5.symbol_select(request.symbol, True):
+                return None, "symbol_not_found"
+            symbol_info = self.symbol(request.symbol)
+        if symbol_info is None:
             return None, "symbol_not_found"
         if request.volume <= 0:
             return None, "invalid_volume"
@@ -178,6 +184,13 @@ class MT5Live(MT5Real):
                 message=error or "invalid_request",
             )
         result = mt5.order_check(trade_request)
+        if result is None:
+            return LiveCheckResult(
+                accepted=False,
+                retcode=-1,
+                code="order_check_none",
+                message="order_check returned None: " + self.last_error(),
+            )
         retcode = int(result[0])
         return LiveCheckResult(
             accepted=retcode == _DONE,
