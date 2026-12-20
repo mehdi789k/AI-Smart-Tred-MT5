@@ -98,9 +98,11 @@ const apiFetch = vi.hoisted(() =>
             volume_min: 0.01,
             volume_max: 100,
             volume_step: 0.01,
-          };
-        }
-    if (path.startsWith("/api/scores?")) {
+                      };
+                    }
+                if (path === "/api/logs/decisions") return [];
+                if (path === "/api/logs/execution") return [];
+                if (path.startsWith("/api/scores?")) {
       return [
         {
           id: 1,
@@ -544,6 +546,72 @@ describe("dashboard smoke", () => {
     ).toBeInTheDocument();
     expect(document.documentElement).toHaveAttribute("lang", "en");
     expect(document.documentElement).toHaveAttribute("dir", "ltr");
+  });
+
+  it("shows decisions and execution logs in Logs tabs", async () => {
+    const user = userEvent.setup();
+    setToken("existing-token");
+    const original =
+      apiFetch.getMockImplementation() ??
+      (async (path: string, init?: RequestInit) => {
+        if (path === "/api/backtests") return [];
+        if (path === "/api/orders?limit=50") return [];
+        if (path === "/api/logs/decisions") return [];
+        if (path === "/api/logs/execution") return [];
+        return {};
+      });
+    apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/api/backtests") return [];
+      if (path === "/api/orders?limit=50") return [];
+      if (path === "/api/logs/decisions") {
+        return [
+          {
+            id: 1,
+            strategy_id: 1,
+            symbol: "EURUSD",
+            timeframe: "M1",
+            bar_time: "2026-12-20T10:00:00+00:00",
+            strategy_side: "buy",
+            ml_side: "buy",
+            ml_score: 0.8,
+            ml_confidence: 0.7,
+            ml_reason: "test_signal",
+            ml_evaluated: true,
+            ml_filtered: false,
+            model_id: null,
+            model_version: 1,
+            created_at: "2026-12-20T10:00:00+00:00",
+          },
+        ];
+      }
+      if (path === "/api/logs/execution") {
+        return [
+          {
+            id: 1,
+            strategy_id: 1,
+            strategy_version: 1,
+            code_sha256: "a".repeat(64),
+            allowed: true,
+            reason: "ok",
+            created_at: "2026-12-20T10:01:00+00:00",
+          },
+        ];
+      }
+      return original(path, init);
+    });
+
+    renderApp("/logs");
+    expect(
+      await screen.findByRole("heading", { name: /لاگ.{0,2}ها/ }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /تصمیم/ }));
+        expect(await screen.findByText("test_signal")).toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: /^اجرا$/ }));
+        expect(await screen.findByText("ok")).toBeInTheDocument();
+
+    apiFetch.mockImplementation(original);
   });
 
   it("filters positions and orders by symbol", async () => {
