@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useI18n } from "../i18n";
 
 export function Card({
   title,
@@ -19,10 +20,11 @@ export function Card({
   );
 }
 
-export function Loading({ label = "در حال بارگذاری…" }: { label?: string }) {
+export function Loading({ label }: { label?: string }) {
+  const { tx } = useI18n();
   return (
     <p role="status" className="text-sm text-slate-400">
-      {label}
+      {label ?? tx("در حال بارگذاری…", "Loading…")}
     </p>
   );
 }
@@ -34,6 +36,7 @@ export function ErrorState({
   message: string;
   onRetry?: () => void;
 }) {
+  const { tx } = useI18n();
   return (
     <div role="alert" className="text-sm text-rose-300">
       <p>{message}</p>
@@ -43,7 +46,7 @@ export function ErrorState({
           onClick={onRetry}
           className="mt-2 rounded-md bg-rose-500/10 px-3 py-1 text-rose-200"
         >
-          تلاش دوباره
+          {tx("تلاش دوباره", "Retry")}
         </button>
       ) : null}
     </div>

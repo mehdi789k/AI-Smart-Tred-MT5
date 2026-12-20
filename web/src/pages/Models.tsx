@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api/client";
 import { Card, EmptyState, ErrorState } from "../components/ui";
+import { useI18n } from "../i18n";
 
 type Metadata = {
   data?: {
@@ -83,78 +84,94 @@ function sliceLabel(slice?: [number, number]): string {
   return slice ? `${slice[0]}–${slice[1]}` : "—";
 }
 
-function leakageLabel(metadata: Metadata): string {
-  if (!metadata.leakage) return "نامعلوم";
-  return metadata.leakage.pass === true ? "پاس" : "شکست";
+function leakageLabel(metadata: Metadata, tx: (fa: string, en: string) => string): string {
+  if (!metadata.leakage) return tx("نامعلوم", "Unknown");
+  return metadata.leakage.pass === true ? tx("پاس", "Pass") : tx("شکست", "Fail");
 }
 
 function OosBlock({
   metrics,
   metadata,
+  tx,
 }: {
   metrics: Record<string, number>;
   metadata: Metadata;
+  tx: (fa: string, en: string) => string;
 }) {
   return (
     <div className="mt-2 grid gap-1 text-xs text-slate-300 sm:grid-cols-2">
       <span>
-        دقت OOS: <b>{fmt(num(metrics, "test_accuracy"))}</b> — خط پایه:{" "}
-        {fmt(num(metrics, "test_baseline_accuracy"))} — فاصله:{" "}
+        {tx("دقت OOS:", "OOS accuracy:")} <b>{fmt(num(metrics, "test_accuracy"))}</b> —{" "}
+        {tx("خط پایه:", "Baseline:")}{" "}
+        {fmt(num(metrics, "test_baseline_accuracy"))} — {tx("فاصله:", "Gap:")}{" "}
         {fmt(num(metrics, "test_overfit_gap"))}
       </span>
       <span>
-        دقت/بازیابی/F1 OOS: {fmt(num(metrics, "test_precision"))} /{" "}
+        {tx("دقت/بازیابی/F1 OOS:", "OOS precision/recall/F1:")}{" "}
+        {fmt(num(metrics, "test_precision"))} /{" "}
         {fmt(num(metrics, "test_recall"))} / {fmt(num(metrics, "test_f1"))}
       </span>
       <span>
-        تعداد تست: {fmt(num(metrics, "n_test"), 0)} — نرخ مثبت:{" "}
+        {tx("تعداد تست:", "Test samples:")} {fmt(num(metrics, "n_test"), 0)} —{" "}
+        {tx("نرخ مثبت:", "Positive rate:")}{" "}
         {fmt(num(metrics, "test_positive_rate"))}
       </span>
       <span>
-        Leakage: <b>{leakageLabel(metadata)}</b>
+        Leakage: <b>{leakageLabel(metadata, tx)}</b>
         {metadata.leakage?.causal_features === false
-          ? " — هشدار: ویژگی آیندهنگر"
+          ? tx(" — هشدار: ویژگی آینده‌نگر", " — warning: lookahead feature")
           : ""}
       </span>
     </div>
   );
 }
 
-function ProvenanceBlock({ metadata }: { metadata: Metadata }) {
+function ProvenanceBlock({
+  metadata,
+  tx,
+}: {
+  metadata: Metadata;
+  tx: (fa: string, en: string) => string;
+}) {
   const data = metadata.data;
   const split = metadata.split;
   return (
     <details className="mt-2 text-xs text-slate-400">
-      <summary className="cursor-pointer">منبع داده و پروونانس</summary>
+      <summary className="cursor-pointer">
+        {tx("منبع داده و پروونانس", "Data source and provenance")}
+      </summary>
       <div className="mt-1 grid gap-1 sm:grid-cols-2">
         <span>
-          منبع: {data?.source ?? "—"} — ردیفها:{" "}
+          {tx("منبع:", "Source:")} {data?.source ?? "—"} — {tx("ردیف‌ها:", "Rows:")}{" "}
           {fmt(data?.rows ?? null, 0)}
         </span>
-        <span>دستهٔ زمانی: {range(data?.bars_start_utc, data?.bars_end_utc)}</span>
-        <span>تریدها: {range(data?.trades_start_utc, data?.trades_end_utc)}</span>
+        <span>{tx("دستهٔ زمانی:", "Bars:")} {range(data?.bars_start_utc, data?.bars_end_utc)}</span>
+        <span>{tx("تریدها:", "Trades:")} {range(data?.trades_start_utc, data?.trades_end_utc)}</span>
         <span>
           fingerprint: <code className="text-slate-300">{shortHash(data?.fingerprint)}</code>
         </span>
         <span>
-          split train/val/test:{" "}
+          {tx("split train/val/test:", "Split train/val/test:")}{" "}
           {sliceLabel(split?.train)} / {sliceLabel(split?.val)} / {sliceLabel(split?.test)}
         </span>
         <span>
-          purge/embargo: {split?.purge ?? "—"} / {split?.embargo ?? "—"} (gap{" "}
-          {split?.gap ?? "—"})
+          {tx("purge/embargo:", "Purge/embargo:")} {split?.purge ?? "—"} /{" "}
+          {split?.embargo ?? "—"} ({tx("gap", "gap")} {split?.gap ?? "—"})
         </span>
         <span>
-          trained_at: {iso(metadata.provenance?.trained_at)} — by:{" "}
-          {metadata.provenance?.trained_by ?? "—"}
+          {tx("trained_at:", "Trained at:")} {iso(metadata.provenance?.trained_at)} —{" "}
+          {tx("by:", "By:")} {metadata.provenance?.trained_by ?? "—"}
         </span>
-        <span>sklearn: {metadata.provenance?.libraries?.sklearn ?? "—"}</span>
+        <span>
+          sklearn: {metadata.provenance?.libraries?.sklearn ?? "—"}
+        </span>
       </div>
     </details>
   );
 }
 
 export default function Models() {
+  const { tx } = useI18n();
   const [models, setModels] = useState<Model[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -173,14 +190,14 @@ export default function Models() {
         if (alive) setModels(rows);
       })
       .catch(() => {
-        if (alive) setError("خطای دریافت مدل‌ها");
+        if (alive) setError(tx("خطای دریافت مدل‌ها", "Failed to load models"));
       });
     apiFetch<Run[]>("/api/ml/training/runs")
       .then((rows) => {
         if (alive) setRuns(rows);
       })
       .catch(() => {
-        if (alive) setError((current) => current ?? "خطای اجرای آموزش");
+        if (alive) setError((current) => current ?? tx("خطای اجرای آموزش", "Training run failed"));
       });
     return () => {
       alive = false;
@@ -209,10 +226,10 @@ export default function Models() {
           model_type: tradeModel,
         }),
       });
-      setMessage("مدل از تریدهای تکمیلشده ساخته شد");
+      setMessage(tx("مدل از تریدهای تکمیلشده ساخته شد", "Model built from completed trades"));
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "آموزش از تریدها ناموفق بود");
+      setError(err instanceof Error ? err.message : tx("آموزش از تریدها ناموفق بود", "Training from trades failed"));
     } finally {
       setTradeBusy(false);
     }
@@ -227,10 +244,10 @@ export default function Models() {
         method: "POST",
         body: JSON.stringify({ run_id: runId }),
       });
-      setMessage("اجرا به عنوان مدل ثبت شد");
+      setMessage(tx("اجرا به عنوان مدل ثبت شد", "Run registered as model"));
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "ثبت مدل ناموفق بود");
+      setError(err instanceof Error ? err.message : tx("ثبت مدل ناموفق بود", "Register model failed"));
     } finally {
       setRegisteringId(null);
     }
@@ -242,11 +259,11 @@ export default function Models() {
     setMessage(null);
     try {
       await apiFetch<Model>(`/api/ml/models/${modelId}/promote`, { method: "POST" });
-      setMessage("مدل به فعال/تأییدشده ارتقا یافت");
+      setMessage(tx("مدل به فعال/تأییدشده ارتقا یافت", "Model promoted to active/verified"));
       const rows = await apiFetch<Model[]>("/api/ml/models");
       setModels(rows);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "promote ناموفق بود");
+      setError(err instanceof Error ? err.message : tx("promote ناموفق بود", "Promote failed"));
     } finally {
       setBusyId(null);
     }
@@ -254,11 +271,11 @@ export default function Models() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">مدل‌ها و آموزش</h1>
+      <h1 className="text-2xl font-semibold">{tx("مدل‌ها و آموزش", "Models and training")}</h1>
 
-      <Card title="مدل‌های ثبت‌شده">
+      <Card title={tx("مدل‌های ثبت‌شده", "Registered models")}>
         {error ? <ErrorState message={error} /> : models.length === 0 ? (
-          <EmptyState title="مدلی ثبت نشده" />
+          <EmptyState title={tx("مدلی ثبت نشده", "No models")} />
         ) : (
           <ul className="divide-y divide-slate-800 text-sm">
             {models.map((model) => (
@@ -271,7 +288,7 @@ export default function Models() {
                   </span>
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-slate-400">
-                      {model.is_active ? "فعال" : "نامفعال"}
+                      {model.is_active ? tx("فعال", "Active") : tx("نامفعال", "Inactive")}
                     </span>
                     <button
                       type="button"
@@ -279,30 +296,32 @@ export default function Models() {
                       onClick={() => void promote(Number(model.id))}
                       className="rounded-md border border-slate-700 px-3 py-1"
                     >
-                      {busyId === Number(model.id) ? "در حال ارتقا…" : "promote"}
+                      {busyId === Number(model.id)
+                        ? tx("در حال ارتقا…", "Promoting…")
+                        : tx("promote", "Promote")}
                     </button>
                   </div>
                 </div>
-                <OosBlock metrics={model.metrics} metadata={model.metadata} />
-                <ProvenanceBlock metadata={model.metadata} />
+                <OosBlock metrics={model.metrics} metadata={model.metadata} tx={tx} />
+                <ProvenanceBlock metadata={model.metadata} tx={tx} />
               </li>
             ))}
           </ul>
         )}
       </Card>
 
-      <Card title="آموزش از تریدهای تکمیلشده">
+      <Card title={tx("آموزش از تریدهای تکمیلشده", "Train from completed trades")}>
         <div className="grid gap-2 text-sm md:grid-cols-4">
           <input
             value={tradeSymbol}
             onChange={(event) => setTradeSymbol(event.target.value)}
-            placeholder="نماد"
+            placeholder={tx("نماد", "Symbol")}
             className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
           />
           <input
             value={tradeTimeframe}
             onChange={(event) => setTradeTimeframe(event.target.value)}
-            placeholder="timeframe"
+            placeholder={tx("timeframe", "timeframe")}
             className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
           />
           <select
@@ -320,18 +339,20 @@ export default function Models() {
             onClick={() => void trainFromTrades()}
             className="rounded-md bg-emerald-600 px-3 py-1 disabled:opacity-50"
           >
-            {tradeBusy ? "در حال آموزش…" : "آموزش از تریدها"}
+            {tradeBusy ? tx("در حال آموزش…", "Training…") : tx("آموزش از تریدها", "Train from trades")}
           </button>
         </div>
         <p className="mt-2 text-xs text-slate-400">
-          از تریدهای بستهٔ paper/backtest همین نماد و timeframe استفاده می‌شود؛
-          حداقل ۱۰ ترید با هر دو نتیجه لازم است.
+          {tx(
+            "از تریدهای بستهٔ paper/backtest همین نماد و timeframe استفاده می‌شود؛ حداقل ۱۰ ترید با هر دو نتیجه لازم است.",
+            "Uses closed paper/backtest trades for the same symbol and timeframe; at least 10 trades with both outcomes are required.",
+          )}
         </p>
       </Card>
 
-      <Card title="اجراهای آموزش">
+      <Card title={tx("اجراهای آموزش", "Training runs")}>
         {runs.length === 0 ? (
-          <EmptyState title="اجرا‌ای وجود ندارد" />
+          <EmptyState title={tx("اجرا‌ای وجود ندارد", "No runs")} />
         ) : (
           <ul className="divide-y divide-slate-800 text-sm">
             {runs.map((run) => (
@@ -348,12 +369,12 @@ export default function Models() {
                     className="rounded-md border border-slate-700 px-3 py-1"
                   >
                     {registeringId === Number(run.id)
-                      ? "در حال ثبت…"
-                      : "ثبت به عنوان مدل"}
+                      ? tx("در حال ثبت…", "Registering…")
+                      : tx("ثبت به عنوان مدل", "Register as model")}
                   </button>
                 </div>
-                <OosBlock metrics={run.metrics} metadata={run.metadata} />
-                <ProvenanceBlock metadata={run.metadata} />
+                <OosBlock metrics={run.metrics} metadata={run.metadata} tx={tx} />
+                <ProvenanceBlock metadata={run.metadata} tx={tx} />
               </li>
             ))}
           </ul>

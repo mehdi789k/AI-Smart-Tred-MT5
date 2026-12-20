@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api/client";
 import { Card, EmptyState, ErrorState, Loading } from "../components/ui";
+import { useI18n } from "../i18n";
 
 type LiveOrder = {
   id: number;
@@ -88,6 +89,7 @@ function badge(value: string): string {
 }
 
 export default function LiveDashboard() {
+  const { tx } = useI18n();
   const [data, setData] = useState<LiveDashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -98,7 +100,7 @@ export default function LiveDashboard() {
     try {
       setData(await apiFetch<LiveDashboard>("/api/live/dashboard"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "خطای دریافت داشبورد زنده");
+      setError(err instanceof Error ? err.message : tx("خطای دریافت داشبورد زنده", "Failed to load live dashboard"));
     } finally {
       setBusy(false);
     }
@@ -112,10 +114,12 @@ export default function LiveDashboard() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">داشبورد زنده/دمو</h1>
+          <h1 className="text-2xl font-semibold">{tx("داشبورد زنده/دمو", "Live/demo dashboard")}</h1>
           <p className="text-sm text-slate-400">
-            داده از جداول live است؛ paper دستنخورده میماند. این صفحه فقط قرائت است و
-            سفارش نمیفرستد.
+            {tx(
+              "داده از جداول live است؛ paper دستنخورده میماند. این صفحه فقط قرائت است و سفارش نمیفرستد.",
+              "Data comes from live tables; paper stays untouched. This page is read-only and sends no orders.",
+            )}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -128,7 +132,7 @@ export default function LiveDashboard() {
             disabled={busy}
             className="rounded-md border border-slate-700 px-3 py-1 text-sm disabled:opacity-50"
           >
-            {busy ? "در حال بهروزرسانی…" : "بهروزرسانی"}
+            {busy ? tx("در حال به‌روزرسانی…", "Refreshing…") : tx("به‌روزرسانی", "Refresh")}
           </button>
         </div>
       </div>
@@ -139,39 +143,47 @@ export default function LiveDashboard() {
       {data ? (
         <>
           <div className="grid gap-3 md:grid-cols-4">
-            <Card title="سفارشها">
-              <p className="text-2xl font-semibold">{data.counts.orders}</p>
-              <p className="text-xs text-slate-400">
-                {data.counts.filled_orders} filled · {data.counts.unknown_orders} unknown
-              </p>
-            </Card>
-            <Card title="معاملات">
-              <p className="text-2xl font-semibold">
-                {data.counts.open_trades} open / {data.counts.closed_trades} closed
-              </p>
-              <p className="text-xs text-slate-400">
-                {data.counts.ambiguous_reconciliations} همترازی نامشخص
-              </p>
-            </Card>
-            <Card title="تأییدها">
-              <p className="text-2xl font-semibold">{data.counts.active_approvals}</p>
-              <p className="text-xs text-slate-400">تأیید فعال</p>
-            </Card>
-            <Card title="Kill switch">
-              <p
-                className={
-                  data.counts.kill_switch_active
-                    ? "text-2xl font-semibold text-rose-300"
-                    : "text-2xl font-semibold text-emerald-300"
-                }
-              >
-                {data.counts.kill_switch_active ? "فعال" : "خاموش"}
-              </p>
-              <p className="text-xs text-slate-400">آخرین بهروزرسانی: {time(data.kill_switch.updated_at)}</p>
-            </Card>
-          </div>
+            <Card title={tx("سفارش‌ها", "Orders")}>
+                          <p className="text-2xl font-semibold">{data.counts.orders}</p>
+                          <p className="text-xs text-slate-400">
+                            {data.counts.filled_orders} {tx("filled", "filled")} ·{" "}
+                            {data.counts.unknown_orders} {tx("unknown", "unknown")}
+                          </p>
+                        </Card>
+                        <Card title={tx("معاملات", "Trades")}>
+                          <p className="text-2xl font-semibold">
+                            {data.counts.open_trades} {tx("open", "open")} /{" "}
+                            {data.counts.closed_trades} {tx("closed", "closed")}
+                          </p>
+                          <p className="text-xs text-slate-400">
+                            {data.counts.ambiguous_reconciliations}{" "}
+                            {tx("همترازی نامشخص", "ambiguous reconciliations")}
+                          </p>
+                        </Card>
+                        <Card title={tx("تأییدها", "Approvals")}>
+                          <p className="text-2xl font-semibold">{data.counts.active_approvals}</p>
+                          <p className="text-xs text-slate-400">{tx("تأیید فعال", "Active approvals")}</p>
+                        </Card>
+                        <Card title={tx("Kill switch", "Kill switch")}>
+                          <p
+                            className={
+                              data.counts.kill_switch_active
+                                ? "text-2xl font-semibold text-rose-300"
+                                : "text-2xl font-semibold text-emerald-300"
+                            }
+                          >
+                            {data.counts.kill_switch_active
+                              ? tx("فعال", "Active")
+                              : tx("خاموش", "Off")}
+                          </p>
+                          <p className="text-xs text-slate-400">
+                            {tx("آخرین به‌روزرسانی:", "Last update:")}{" "}
+                            {time(data.kill_switch.updated_at)}
+                          </p>
+                        </Card>
+                      </div>
 
-          <Card title="Broker snapshot">
+                      <Card title={tx("Broker snapshot", "Broker snapshot")}>
             {data.broker_snapshot ? (
               <>
                 <p className="text-2xl font-semibold">
@@ -184,18 +196,22 @@ export default function LiveDashboard() {
                       : "text-sm text-emerald-300"
                   }
                 >
-                  {data.broker_snapshot.status} · {data.broker_snapshot.age_seconds}s
+                  {tx("وضعیت:", "Status:")} {data.broker_snapshot.status} ·{" "}
+                  {data.broker_snapshot.age_seconds}s
                 </p>
                 <p className="text-xs text-slate-400">
-                  {data.broker_snapshot.positions.length} position /{" "}
-                  {data.broker_snapshot.orders.length} pending order
+                  {data.broker_snapshot.positions.length}{" "}
+                  {tx("position", "positions")} /{" "}
+                  {data.broker_snapshot.orders.length}{" "}
+                  {tx("pending order", "pending orders")}
                 </p>
                 <p className="text-xs">
-                  Equity {data.broker_snapshot.equity ?? "—"} / Balance{" "}
+                  {tx("Equity", "Equity")} {data.broker_snapshot.equity ?? "—"} /{" "}
+                  {tx("Balance", "Balance")}{" "}
                   {data.broker_snapshot.balance ?? "—"}
                 </p>
                 <p className="text-xs text-slate-400">
-                  Captured {time(data.broker_snapshot.captured_at)} ·{" "}
+                  {tx("Captured", "Captured")} {time(data.broker_snapshot.captured_at)} ·{" "}
                   {data.broker_snapshot.source}
                 </p>
                 {data.broker_snapshot.error ? (
@@ -203,13 +219,13 @@ export default function LiveDashboard() {
                 ) : null}
               </>
             ) : (
-              <EmptyState title="broker snapshot وجود ندارد" />
+              <EmptyState title={tx("broker snapshot وجود ندارد", "No broker snapshot")} />
             )}
           </Card>
 
-          <Card title="هشدارها">
+          <Card title={tx("هشدارها", "Alerts")}>
             {data.alerts.length === 0 ? (
-              <p className="text-sm text-emerald-300">بدون هشدار زنده</p>
+              <p className="text-sm text-emerald-300">{tx("بدون هشدار زنده", "No live alerts")}</p>
             ) : (
               <ul className="space-y-2 text-sm">
                 {data.alerts.map((alert) => (
@@ -222,20 +238,20 @@ export default function LiveDashboard() {
             )}
           </Card>
 
-          <Card title="آخرین سفارشهای live">
+          <Card title={tx("آخرین سفارش‌های live", "Latest live orders")}>
             {data.orders.length === 0 ? (
-              <EmptyState title="سفارشی وجود ندارد" />
+              <EmptyState title={tx("سفارشی وجود ندارد", "No orders")} />
             ) : (
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-slate-400">
                     <th className="text-start">#</th>
-                    <th className="text-start">نماد</th>
-                    <th className="text-start">وضعیت</th>
-                    <th className="text-end">حجم / درخواستی</th>
-                    <th className="text-start">ticket</th>
-                    <th className="text-start">ساخته شده</th>
-                    <th className="text-start">خطای آخر</th>
+                    <th className="text-start">{tx("نماد", "Symbol")}</th>
+                    <th className="text-start">{tx("وضعیت", "Status")}</th>
+                    <th className="text-end">{tx("حجم / درخواستی", "Volume / requested")}</th>
+                    <th className="text-start">{tx("ticket", "ticket")}</th>
+                    <th className="text-start">{tx("ساخته شده", "Created")}</th>
+                    <th className="text-start">{tx("خطای آخر", "Last error")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -257,20 +273,20 @@ export default function LiveDashboard() {
             )}
           </Card>
 
-          <Card title="آخرین معاملات live">
+          <Card title={tx("آخرین معاملات live", "Latest live trades")}>
             {data.trades.length === 0 ? (
-              <EmptyState title="معامله‌ای وجود ندارد" />
+              <EmptyState title={tx("معامله‌ای وجود ندارد", "No trades")} />
             ) : (
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-slate-400">
                     <th className="text-start">#</th>
-                    <th className="text-start">نماد</th>
-                    <th className="text-start">وضعیت</th>
-                    <th className="text-end">حجم</th>
-                    <th className="text-end">PnL خالص</th>
-                    <th className="text-start">خروج</th>
-                    <th className="text-start">ورود</th>
+                    <th className="text-start">{tx("نماد", "Symbol")}</th>
+                    <th className="text-start">{tx("وضعیت", "Status")}</th>
+                    <th className="text-end">{tx("حجم", "Volume")}</th>
+                    <th className="text-end">{tx("PnL خالص", "Net PnL")}</th>
+                    <th className="text-start">{tx("خروج", "Exit")}</th>
+                    <th className="text-start">{tx("ورود", "Entry")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -290,33 +306,47 @@ export default function LiveDashboard() {
             )}
           </Card>
 
-          <Card title="تأییدها و kill switch">
+          <Card title={tx("تأییدها و kill switch", "Approvals and kill switch")}>
             <div className="grid gap-3 md:grid-cols-2">
               <div>
-                <p className="mb-2 text-sm text-slate-400">تأییدهای فعال/باطل</p>
+                <p className="mb-2 text-sm text-slate-400">
+                  {tx("تأییدهای فعال/باطل", "Active/revoked approvals")}
+                </p>
                 {data.approvals.length === 0 ? (
-                  <EmptyState title="تأییدی وجود ندارد" />
+                  <EmptyState title={tx("تأییدی وجود ندارد", "No approvals")} />
                 ) : (
                   <ul className="space-y-1 text-sm">
                     {data.approvals.map((approval) => (
                       <li key={approval.id}>
                         {approval.account} / {approval.server} —{" "}
-                        {approval.active ? "فعال" : "باطل"}
+                        {approval.active ? tx("فعال", "Active") : tx("باطل", "Revoked")}
                       </li>
                     ))}
                   </ul>
                 )}
               </div>
               <div>
-                <p className="mb-2 text-sm text-slate-400">kill switch</p>
+                <p className="mb-2 text-sm text-slate-400">
+                  {tx("kill switch", "Kill switch")}
+                </p>
                 <p className="text-sm">
-                  {data.kill_switch.active ? "فعال" : "خاموش"} — {data.kill_switch.reason || "—"}{" "}
-                  (actor: {data.kill_switch.actor || "—"})
+                  {data.kill_switch.active
+                    ? tx("فعال", "Active")
+                    : tx("خاموش", "Off")}{" "}
+                  — {data.kill_switch.reason || "—"} ({" "}
+                  {tx("actor:", "Actor:")} {data.kill_switch.actor || "—"})
                 </p>
               </div>
             </div>
             <p className="mt-3 text-xs text-slate-400">
-              برای تأییدها/باطل‌کردن و kill switch به <a className="text-sky-300" href="/live">گیت زنده</a> بروید.
+              {tx(
+                "برای تأییدها/باطل‌کردن و kill switch به گیت زنده بروید.",
+                "For approvals/revocation and the kill switch, go to the live gate.",
+              )}{" "}
+              <a className="text-sky-300" href="/live">
+                {tx("گیت زنده", "Live gate")}
+              </a>
+              .
             </p>
           </Card>
         </>

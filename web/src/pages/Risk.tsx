@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api/client";
 import { Card, EmptyState, ErrorState, Loading } from "../components/ui";
+import { useI18n } from "../i18n";
 
 type Strategy = { id: number; name: string };
 
@@ -23,6 +24,7 @@ type ResetResult = {
 };
 
 export default function Risk() {
+  const { tx } = useI18n();
   const [strategies, setStrategies] = useState<Strategy[]>([]);
   const [strategyId, setStrategyId] = useState("");
   const [state, setState] = useState<RiskState | null>(null);
@@ -89,11 +91,15 @@ export default function Risk() {
         }),
       });
       setState(result.state);
-      setMessage(result.warning ? "ریزش انجام شد (هشدار)" : "ریزش انجام شد");
+      setMessage(
+        result.warning
+          ? tx("ریزش انجام شد (هشدار)", "Reset applied (warning)")
+          : tx("ریزش انجام شد", "Reset applied"),
+      );
       setReason("");
       setActor("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "ریزش ناموفق بود");
+      setError(err instanceof Error ? err.message : tx("ریزش ناموفق بود", "Reset failed"));
     } finally {
       setBusy(false);
     }
@@ -101,24 +107,38 @@ export default function Risk() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">ریسک و سرمایه</h1>
+      <h1 className="text-2xl font-semibold">{tx("ریسک و سرمایه", "Risk and capital")}</h1>
 
-      <Card title="وضعیت ریسک">
+      <Card title={tx("وضعیت ریسک", "Risk status")}>
         {strategyId === "" ? (
-          <EmptyState title="استراتژی‌ای برای نمایش وجود ندارد" />
+          <EmptyState
+            title={tx("استراتژی‌ای برای نمایش وجود ندارد", "No strategy to display")}
+          />
         ) : state ? (
           <dl className="grid grid-cols-2 gap-2 text-sm">
-            <div><dt>ارزش پایه روز</dt><dd>{state.day_start_equity}</dd></div>
-            <div><dt>سقف روز</dt><dd>{state.daily_peak_equity}</dd></div>
-            <div><dt>سقف کل</dt><dd>{state.total_peak_equity}</dd></div>
-            <div><dt>تعداد ریزش</dt><dd>{state.reset_count}</dd></div>
+            <div>
+              <dt>{tx("ارزش پایه روز", "Daily starting equity")}</dt>
+              <dd>{state.day_start_equity}</dd>
+            </div>
+            <div>
+              <dt>{tx("سقف روز", "Daily cap")}</dt>
+              <dd>{state.daily_peak_equity}</dd>
+            </div>
+            <div>
+              <dt>{tx("سقف کل", "Total cap")}</dt>
+              <dd>{state.total_peak_equity}</dd>
+            </div>
+            <div>
+              <dt>{tx("تعداد ریزش", "Reset count")}</dt>
+              <dd>{state.reset_count}</dd>
+            </div>
           </dl>
         ) : (
           <Loading />
         )}
       </Card>
 
-      <Card title="ریزش دستی">
+      <Card title={tx("ریزش دستی", "Manual reset")}>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -131,7 +151,9 @@ export default function Risk() {
             onChange={(event) => setStrategyId(event.target.value)}
             className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
           >
-            <option value="">انتخاب استراتژی</option>
+            <option value="">
+              {tx("انتخاب استراتژی", "Select strategy")}
+            </option>
             {strategies.map((strategy) => (
               <option key={strategy.id} value={strategy.id}>
                 {strategy.name}
@@ -143,31 +165,31 @@ export default function Risk() {
             onChange={(event) => setMode(event.target.value)}
             className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
           >
-            <option value="daily">روزانه</option>
-            <option value="total">کل</option>
+            <option value="daily">{tx("روزانه", "Daily")}</option>
+            <option value="total">{tx("کل", "Total")}</option>
           </select>
           <input
             value={dayKey}
             onChange={(event) => setDayKey(event.target.value)}
-            placeholder="day_key"
+            placeholder={tx("day_key", "day_key")}
             className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
           />
           <input
             value={equity}
             onChange={(event) => setEquity(event.target.value)}
-            placeholder="equity"
+            placeholder={tx("equity", "equity")}
             className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
           />
           <input
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            placeholder="دلیل (اجباری)"
+            placeholder={tx("دلیل (اجباری)", "Reason (required)")}
             className="col-span-2 rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
           />
           <input
             value={actor}
             onChange={(event) => setActor(event.target.value)}
-            placeholder="actor (اجباری)"
+            placeholder={tx("actor (اجباری)", "Actor (required)")}
             className="col-span-2 rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
           />
           <button
@@ -175,11 +197,14 @@ export default function Risk() {
             disabled={busy || !canSubmit}
             className="col-span-2 rounded-md bg-rose-600 px-3 py-1 disabled:opacity-50"
           >
-            {busy ? "در حال ریزش…" : "ریزش"}
+            {busy ? tx("در حال ریزش…", "Resetting…") : tx("ریزش", "Reset")}
           </button>
         </form>
         <p className="mt-2 text-xs text-slate-400">
-          بدون دلیل/actor دکمه غیرفعال است؛ سقفهای ۶۰ ثانیهای سمت پشتیبان اعمال میشود.
+          {tx(
+            "بدون دلیل/actor دکمه غیرفعال است؛ سقفهای ۶۰ ثانیهای سمت پشتیبان اعمال میشود.",
+            "The button is disabled without reason/actor; 60-second caps are enforced server-side.",
+          )}
         </p>
       </Card>
 

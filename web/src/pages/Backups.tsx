@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api/client";
 import { Card, EmptyState, ErrorState, Loading } from "../components/ui";
+import { useI18n } from "../i18n";
 
 type BackupManifest = {
   id: string;
@@ -24,6 +25,7 @@ type OffsiteManifest = BackupManifest & {
 };
 
 export default function Backups() {
+  const { tx } = useI18n();
   const [backups, setBackups] = useState<BackupManifest[]>([]);
   const [selected, setSelected] = useState("");
   const [restoreResult, setRestoreResult] = useState<RestoreResponse | null>(null);
@@ -41,7 +43,7 @@ export default function Backups() {
     try {
       setBackups(await apiFetch<BackupManifest[]>("/api/backups"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "خطای دریافت بکاپ‌ها");
+      setError(err instanceof Error ? err.message : tx("خطای دریافت بکاپ‌ها", "Failed to load backups"));
     } finally {
       setBusy(false);
     }
@@ -53,7 +55,7 @@ export default function Backups() {
     try {
       setOffsiteBackups(await apiFetch<OffsiteManifest[]>("/api/backups/offsite"));
     } catch (err) {
-      setOffsiteError(err instanceof Error ? err.message : "خطای دریافت بکاپ آفلاین");
+      setOffsiteError(err instanceof Error ? err.message : tx("خطای دریافت بکاپ آفلاین", "Failed to load offsite backups"));
     } finally {
       setOffsiteBusy(false);
     }
@@ -73,17 +75,17 @@ export default function Backups() {
         method: "POST",
         body: JSON.stringify({}),
       });
-      setOffsiteMessage("بکاپ آفلاین رمزگذاری‌شده ساخته شد");
+      setOffsiteMessage(tx("بکاپ آفلاین رمزگذاری‌شده ساخته شد", "Encrypted offsite backup created"));
       await loadOffsite();
     } catch (err) {
-      setOffsiteError(err instanceof Error ? err.message : "ساخت بکاپ آفلاین ناموفق بود");
+      setOffsiteError(err instanceof Error ? err.message : tx("ساخت بکاپ آفلاین ناموفق بود", "Create offsite backup failed"));
     } finally {
       setOffsiteBusy(false);
     }
   }
 
   async function restoreOffsite(backup: OffsiteManifest) {
-    if (!window.confirm("بازیابی آفلاین به staging انجام میشود. ادامه؟")) return;
+    if (!window.confirm(tx("بازیابی آفلاین به staging انجام میشود. ادامه؟", "Restore offsite backup to staging. Continue?"))) return;
     setOffsiteBusy(true);
     setOffsiteError(null);
     setOffsiteMessage(null);
@@ -92,10 +94,10 @@ export default function Backups() {
         method: "POST",
         body: JSON.stringify({ backup_id: backup.id }),
       });
-      setOffsiteMessage("بازیابی آفلاین در staging انجام شد");
+      setOffsiteMessage(tx("بازیابی آفلاین در staging انجام شد", "Offsite restore completed in staging"));
       await load();
     } catch (err) {
-      setOffsiteError(err instanceof Error ? err.message : "بازیابی آفلاین ناموفق بود");
+      setOffsiteError(err instanceof Error ? err.message : tx("بازیابی آفلاین ناموفق بود", "Offsite restore failed"));
     } finally {
       setOffsiteBusy(false);
     }
@@ -107,10 +109,10 @@ export default function Backups() {
     setMessage(null);
     try {
       await apiFetch<BackupManifest>("/api/backup", { method: "POST" });
-      setMessage("بکاپ جدید ساخته شد (staging/دیتابیس محلی)");
+      setMessage(tx("بکاپ جدید ساخته شد (staging/دیتابیس محلی)", "New backup created (staging/local database)"));
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "ساخت بکاپ ناموفق بود");
+      setError(err instanceof Error ? err.message : tx("ساخت بکاپ ناموفق بود", "Create backup failed"));
     } finally {
       setBusy(false);
     }
@@ -118,7 +120,7 @@ export default function Backups() {
 
   async function restore() {
     if (!selected) return;
-    if (!window.confirm("بازیابی به مسیر staging انجام میشود. ادامه؟")) return;
+    if (!window.confirm(tx("بازیابی به مسیر staging انجام میشود. ادامه؟", "Restore to staging path. Continue?"))) return;
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -129,9 +131,9 @@ export default function Backups() {
         body: JSON.stringify({ backup_id: selected }),
       });
       setRestoreResult(result);
-      setMessage("بازیابی در staging انجام شد");
+      setMessage(tx("بازیابی در staging انجام شد", "Restore completed in staging"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "بازیابی ناموفق بود");
+      setError(err instanceof Error ? err.message : tx("بازیابی ناموفق بود", "Restore failed"));
     } finally {
       setBusy(false);
     }
@@ -139,9 +141,9 @@ export default function Backups() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">بکاپ و بازیابی</h1>
+      <h1 className="text-2xl font-semibold">{tx("بکاپ و بازیابی", "Backups and restore")}</h1>
 
-      <Card title="اکشن">
+      <Card title={tx("اکشن", "Actions")}>
         <div className="flex flex-wrap gap-2 text-sm">
           <button
             type="button"
@@ -149,7 +151,7 @@ export default function Backups() {
             onClick={() => void create()}
             className="rounded-md bg-sky-600 px-3 py-1 disabled:opacity-50"
           >
-            {busy ? "در حال اجرا…" : "بکاپ جدید"}
+            {busy ? tx("در حال اجرا…", "Running…") : tx("بکاپ جدید", "New backup")}
           </button>
           <button
             type="button"
@@ -157,15 +159,18 @@ export default function Backups() {
             onClick={() => void restore()}
             className="rounded-md border border-rose-700 px-3 py-1 text-rose-300 disabled:opacity-50"
           >
-            بازیابی در staging
+            {tx("بازیابی در staging", "Restore to staging")}
           </button>
         </div>
         <p className="mt-2 text-xs text-slate-400">
-          فقط SQLite و محیط staging؛ بازیابی به production ممنوع است.
+          {tx(
+            "فقط SQLite و محیط staging؛ بازیابی به production ممنوع است.",
+            "SQLite and staging only; restore to production is forbidden.",
+          )}
         </p>
       </Card>
 
-      <Card title="بکاپ آفلاین/رمزگذاری">
+      <Card title={tx("بکاپ آفلاین/رمزگذاری", "Offsite / encryption")}>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -173,7 +178,7 @@ export default function Backups() {
             onClick={() => void createOffsite()}
             className="rounded-md bg-sky-600 px-3 py-1 disabled:opacity-50"
           >
-            {offsiteBusy ? "در حال اجرا…" : "بکاپ آفلاین رمزگذاری‌شده"}
+            {offsiteBusy ? tx("در حال اجرا…", "Running…") : tx("بکاپ آفلاین رمزگذاری‌شده", "Encrypted offsite backup")}
           </button>
           <button
             type="button"
@@ -181,7 +186,7 @@ export default function Backups() {
             onClick={() => void loadOffsite()}
             className="rounded-md border border-slate-700 px-3 py-1 disabled:opacity-50"
           >
-            به‌روزرسانی فهرست
+            {tx("به‌روزرسانی فهرست", "Refresh list")}
           </button>
         </div>
         {offsiteError ? <ErrorState message={offsiteError} /> : null}
@@ -193,7 +198,7 @@ export default function Backups() {
         {offsiteBusy && offsiteBackups.length === 0 ? (
           <Loading />
         ) : offsiteBackups.length === 0 ? (
-          <EmptyState title="بکاپ آفلاین‌ای وجود ندارد" />
+          <EmptyState title={tx("بکاپ آفلاین‌ای وجود ندارد", "No offsite backups")} />
         ) : (
           <ul className="mt-3 divide-y divide-slate-800 text-sm">
             {offsiteBackups.map((backup) => (
@@ -204,7 +209,7 @@ export default function Backups() {
                 <span>
                   {backup.file}
                   <code className="ms-2 text-xs text-slate-400">
-                    {backup.encrypted ? "رمز‌گذاری‌شده" : "plaintext"} ·{" "}
+                    {backup.encrypted ? tx("رمز‌گذاری‌شده", "Encrypted") : "plaintext"} ·{" "}
                     {backup.size_bytes} bytes
                   </code>
                 </span>
@@ -214,7 +219,7 @@ export default function Backups() {
                   onClick={() => void restoreOffsite(backup)}
                   className="rounded-md border border-rose-700 px-2 py-1 text-rose-300 disabled:opacity-50"
                 >
-                  بازیابی در staging
+                  {tx("بازیابی در staging", "Restore to staging")}
                 </button>
               </li>
             ))}
@@ -225,9 +230,9 @@ export default function Backups() {
       {error ? <ErrorState message={error} /> : null}
       {message ? <p role="status" className="text-sm text-emerald-300">{message}</p> : null}
 
-      <Card title="لیست بکاپ‌ها">
+      <Card title={tx("لیست بکاپ‌ها", "Backups list")}>
         {busy && backups.length === 0 ? <Loading /> : backups.length === 0 ? (
-          <EmptyState title="بکاپ‌ای وجود ندارد" />
+          <EmptyState title={tx("بکاپ‌ای وجود ندارد", "No backups")} />
         ) : (
           <ul className="divide-y divide-slate-800 text-sm">
             {backups.map((backup) => (
@@ -245,7 +250,7 @@ export default function Backups() {
                     checked={selected === backup.id}
                     onChange={() => setSelected(backup.id)}
                   />
-                  انتخاب
+                  {tx("انتخاب", "Select")}
                 </label>
               </li>
             ))}
@@ -254,9 +259,13 @@ export default function Backups() {
       </Card>
 
       {restoreResult ? (
-        <Card title="نتیجهٔ بازیابی">
-          <p className="text-sm">مسیر staging: <code>{restoreResult.staging_path}</code></p>
-          <p className="text-sm">هشدار: {restoreResult.warning}</p>
+        <Card title={tx("نتیجهٔ بازیابی", "Restore result")}>
+          <p className="text-sm">
+            {tx("مسیر staging:", "Staging path:")} <code>{restoreResult.staging_path}</code>
+          </p>
+          <p className="text-sm">
+            {tx("هشدار:", "Warning:")} {restoreResult.warning}
+          </p>
           <p className="text-xs text-slate-400">
             sha256: {restoreResult.backup.sha256}
           </p>

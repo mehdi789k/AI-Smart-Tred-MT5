@@ -333,6 +333,7 @@ type I18nValue = {
   dir: "rtl" | "ltr";
   setLocale: (locale: Locale) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
+  tx: (fa: string, en: string) => string;
 };
 
 const I18nContext = createContext<I18nValue | null>(null);
@@ -372,6 +373,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       dir: locale === "fa" ? "rtl" : "ltr",
       setLocale: setLocaleState,
       t: (key, vars) => translate(dictionary, fallback, key, vars),
+      tx: (fa, en) => (locale === "fa" ? fa : en),
     };
   }, [locale]);
 

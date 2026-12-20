@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api/client";
 import { Card, EmptyState, ErrorState, Loading } from "../components/ui";
+import { useI18n } from "../i18n";
 
 type Snapshot = {
   id: number;
@@ -47,6 +48,7 @@ const emptyForm = {
 };
 
 export default function Scoring() {
+  const { tx } = useI18n();
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [weights, setWeights] = useState<Weights | null>(null);
   const [weightForm, setWeightForm] = useState({
@@ -75,7 +77,7 @@ export default function Scoring() {
         reason: "",
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "خطای دریافت امتیازها");
+      setError(err instanceof Error ? err.message : tx("خطای دریافت امتیازها", "Failed to load scores"));
     } finally {
       setBusy(false);
     }
@@ -118,11 +120,11 @@ export default function Scoring() {
         model_id: form.model_id ? Number(form.model_id) : null,
       };
       await apiFetch<Snapshot>("/api/scores", { method: "POST", body: JSON.stringify(payload) });
-      setMessage("اسنپ‌شات امتیاز ساخته شد");
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "ساخت امتیاز ناموفق بود");
-    } finally {
+      setMessage(tx("اسنپ‌شات امتیاز ساخته شد", "Score snapshot created"));
+            await load();
+          } catch (err) {
+            setError(err instanceof Error ? err.message : tx("ساخت امتیاز ناموفق بود", "Create score failed"));
+          } finally {
       setBusy(false);
     }
   }
@@ -145,25 +147,26 @@ export default function Scoring() {
           reason: weightForm.reason.trim() || "ui update",
         }),
       });
-      setMessage("وزن‌های امتیاز بهروزرسانی شد");
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "تغییر وزن‌ها ناموفق بود");
-    } finally {
+      setMessage(tx("وزن‌های امتیاز به‌روزرسانی شد", "Score weights updated"));
+            await load();
+          } catch (err) {
+            setError(err instanceof Error ? err.message : tx("تغییر وزن‌ها ناموفق بود", "Update weights failed"));
+          } finally {
       setBusy(false);
     }
   }
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">امتیاز</h1>
+      <h1 className="text-2xl font-semibold">{tx("امتیاز", "Scoring")}</h1>
 
-      <Card title="وزن‌های امتیاز">
-        {weights ? (
-          <div className="text-sm">
-            <p>
-              استراتژی: {weights.strategy_total} — ML: {weights.ml_total}
-            </p>
+            <Card title={tx("وزن‌های امتیاز", "Score weights")}>
+              {weights ? (
+                <div className="text-sm">
+                  <p>
+                    {tx("استراتژی:", "Strategy:")} {weights.strategy_total} —{" "}
+                    {tx("ML:", "ML:")} {weights.ml_total}
+                  </p>
             <ul className="mt-1 flex flex-wrap gap-2 text-xs text-slate-400">
               {Object.entries(weights.flat_weights).map(([key, value]) => (
                 <li key={key} className="rounded border border-slate-700 px-2 py-1">
@@ -173,13 +176,13 @@ export default function Scoring() {
             </ul>
             {weights.last_change ? (
               <p className="mt-1 text-xs text-slate-400">
-                آخرین تغییر: {weights.last_change.reason ?? "—"}
-              </p>
+                              {tx("آخرین تغییر:", "Last change:")} {weights.last_change.reason ?? "—"}
+                            </p>
             ) : null}
             <div className="mt-2 flex flex-wrap items-end gap-2">
               <label className="text-sm">
-                استراتژی (مجموع)
-                <input
+                              {tx("استراتژی (مجموع)", "Strategy total")}
+                              <input
                   value={weightForm.strategy_total}
                   onChange={(event) =>
                     setWeightForm({ ...weightForm, strategy_total: event.target.value })
@@ -188,8 +191,8 @@ export default function Scoring() {
                 />
               </label>
               <label className="text-sm">
-                ML (مجموع)
-                <input
+                              {tx("ML (مجموع)", "ML total")}
+                              <input
                   value={weightForm.ml_total}
                   onChange={(event) =>
                     setWeightForm({ ...weightForm, ml_total: event.target.value })
@@ -198,8 +201,8 @@ export default function Scoring() {
                 />
               </label>
               <label className="text-sm">
-                دلیل
-                <input
+                              {tx("دلیل", "Reason")}
+                              <input
                   value={weightForm.reason}
                   onChange={(event) => setWeightForm({ ...weightForm, reason: event.target.value })}
                   className="mr-2 w-40 rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
@@ -211,8 +214,8 @@ export default function Scoring() {
                 onClick={() => void updateWeights()}
                 className="rounded-md bg-amber-600 px-3 py-1 disabled:opacity-50"
               >
-                تغییر وزن‌ها
-              </button>
+                {tx("تغییر وزن‌ها", "Update weights")}
+                              </button>
             </div>
           </div>
         ) : (
@@ -220,7 +223,7 @@ export default function Scoring() {
         )}
       </Card>
 
-      <Card title="اسنپ‌شات جدید">
+      <Card title={tx("اسنپ‌شات جدید", "New snapshot")}>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -231,13 +234,13 @@ export default function Scoring() {
           <input
             value={form.symbol}
             onChange={(event) => setForm({ ...form, symbol: event.target.value })}
-            placeholder="نماد"
-            className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
-          />
-          <input
-            value={form.timeframe}
-            onChange={(event) => setForm({ ...form, timeframe: event.target.value })}
-            placeholder="timeframe"
+            placeholder={tx("نماد", "Symbol")}
+                        className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
+                      />
+                      <input
+                        value={form.timeframe}
+                        onChange={(event) => setForm({ ...form, timeframe: event.target.value })}
+                        placeholder={tx("timeframe", "timeframe")}
             className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
           />
           <input
@@ -267,25 +270,25 @@ export default function Scoring() {
           <input
             value={form.confidence}
             onChange={(event) => setForm({ ...form, confidence: event.target.value })}
-            placeholder="ML confidence"
-            className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
-          />
-          <input
-            value={form.sample_size}
-            onChange={(event) => setForm({ ...form, sample_size: event.target.value })}
-            placeholder="ML sample_size"
+            placeholder={tx("ML confidence", "ML confidence")}
+                        className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
+                      />
+                      <input
+                        value={form.sample_size}
+                        onChange={(event) => setForm({ ...form, sample_size: event.target.value })}
+                        placeholder={tx("ML sample_size", "ML sample_size")}
             className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
           />
           <input
             value={form.strategy_id}
             onChange={(event) => setForm({ ...form, strategy_id: event.target.value })}
-            placeholder="strategy_id (اختیاری)"
-            className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
-          />
-          <input
-            value={form.model_id}
-            onChange={(event) => setForm({ ...form, model_id: event.target.value })}
-            placeholder="model_id (اختیاری)"
+            placeholder={tx("strategy_id (اختیاری)", "strategy_id (optional)")}
+                        className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
+                      />
+                      <input
+                        value={form.model_id}
+                        onChange={(event) => setForm({ ...form, model_id: event.target.value })}
+                        placeholder={tx("model_id (اختیاری)", "model_id (optional)")}
             className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
           />
           <button
@@ -293,28 +296,28 @@ export default function Scoring() {
             disabled={busy}
             className="col-span-2 rounded-md bg-sky-600 px-3 py-1 disabled:opacity-50"
           >
-            {busy ? "در حال اجرا…" : "ساخت امتیاز"}
-          </button>
-        </form>
-      </Card>
+            {busy ? tx("در حال اجرا…", "Running…") : tx("ساخت امتیاز", "Create score")}
+                      </button>
+                    </form>
+                  </Card>
 
-      {error ? <ErrorState message={error} /> : null}
-      {message ? <p role="status" className="text-sm text-emerald-300">{message}</p> : null}
+                  {error ? <ErrorState message={error} /> : null}
+                  {message ? <p role="status" className="text-sm text-emerald-300">{message}</p> : null}
 
-      <Card title="آخرین اسنپ‌شات‌ها">
-        {snapshots.length === 0 ? (
-          <EmptyState title="اسنپ‌شاتی وجود ندارد" />
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-slate-400">
-                <th className="text-start">نماد</th>
-                <th className="text-start">تایم‌فریم</th>
-                <th className="text-end">استراتژی</th>
-                <th className="text-end">ML</th>
-                <th className="text-end">جمع</th>
-                <th className="text-start">اجزای شفاف</th>
-              </tr>
+                  <Card title={tx("آخرین اسنپ‌شات‌ها", "Latest snapshots")}>
+                    {snapshots.length === 0 ? (
+                      <EmptyState title={tx("اسنپ‌شاتی وجود ندارد", "No snapshots")} />
+                    ) : (
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="text-slate-400">
+                            <th className="text-start">{tx("نماد", "Symbol")}</th>
+                            <th className="text-start">{tx("تایم‌فریم", "Timeframe")}</th>
+                            <th className="text-end">{tx("استراتژی", "Strategy")}</th>
+                            <th className="text-end">{tx("ML", "ML")}</th>
+                            <th className="text-end">{tx("جمع", "Total")}</th>
+                            <th className="text-start">{tx("اجزای شفاف", "Transparent components")}</th>
+                          </tr>
             </thead>
             <tbody>
               {snapshots.map((row) => (

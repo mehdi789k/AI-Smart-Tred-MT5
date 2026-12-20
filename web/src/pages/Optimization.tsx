@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api/client";
 import { Card, EmptyState, ErrorState, Loading } from "../components/ui";
+import { useI18n } from "../i18n";
 
 type Strategy = {
   id: number;
@@ -37,6 +38,7 @@ const emptyForm = {
 };
 
 export default function Optimization() {
+  const { tx } = useI18n();
   const [strategies, setStrategies] = useState<Strategy[]>([]);
   const [form, setForm] = useState(emptyForm);
   const [result, setResult] = useState<OptimizeResult | null>(null);
@@ -78,9 +80,9 @@ export default function Optimization() {
         }),
       });
       setResult(payload);
-      setMessage("پیش‌نمایش بهینه‌سازی آماده است");
+      setMessage(tx("پیش‌نمایش بهینه‌سازی آماده است", "Optimization preview is ready"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "بهینه‌سازی ناموفق بود");
+      setError(err instanceof Error ? err.message : tx("بهینه‌سازی ناموفق بود", "Optimization failed"));
     } finally {
       setBusy(false);
     }
@@ -105,9 +107,9 @@ export default function Optimization() {
           allow_python_execution: false,
         }),
       });
-      setMessage("پارامترهای بهینه روی استراتژی اعمال شد");
+      setMessage(tx("پارامترهای بهینه روی استراتژی اعمال شد", "Optimized parameters applied to strategy"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "اعمال ناموفق بود");
+      setError(err instanceof Error ? err.message : tx("اعمال ناموفق بود", "Apply failed"));
     } finally {
       setBusy(false);
     }
@@ -115,9 +117,9 @@ export default function Optimization() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">بهینه‌سازی</h1>
+      <h1 className="text-2xl font-semibold">{tx("بهینه‌سازی", "Optimization")}</h1>
 
-      <Card title="پیکربندی">
+      <Card title={tx("پیکربندی", "Configuration")}>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -139,13 +141,13 @@ export default function Optimization() {
           <input
             value={form.symbol}
             onChange={(event) => setForm({ ...form, symbol: event.target.value })}
-            placeholder="نماد"
+            placeholder={tx("نماد", "Symbol")}
             className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
           />
           <input
             value={form.timeframe}
             onChange={(event) => setForm({ ...form, timeframe: event.target.value })}
-            placeholder="timeframe"
+            placeholder={tx("timeframe", "timeframe")}
             className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
           />
           <input
@@ -163,19 +165,19 @@ export default function Optimization() {
           <input
             value={form.in_sample_size}
             onChange={(event) => setForm({ ...form, in_sample_size: event.target.value })}
-            placeholder="in-sample"
+            placeholder={tx("in-sample", "in-sample")}
             className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
           />
           <input
             value={form.out_of_sample_size}
             onChange={(event) => setForm({ ...form, out_of_sample_size: event.target.value })}
-            placeholder="out-of-sample"
+            placeholder={tx("out-of-sample", "out-of-sample")}
             className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
           />
           <input
             value={form.step}
             onChange={(event) => setForm({ ...form, step: event.target.value })}
-            placeholder="step"
+            placeholder={tx("step", "step")}
             className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
           />
           <textarea
@@ -189,7 +191,7 @@ export default function Optimization() {
             disabled={busy || !form.start || !form.end}
             className="col-span-2 rounded-md bg-sky-600 px-3 py-1 disabled:opacity-50"
           >
-            {busy ? "در حال اجرا…" : "اجرا"}
+            {busy ? tx("در حال اجرا…", "Running…") : tx("اجرا", "Run")}
           </button>
         </form>
       </Card>
@@ -197,12 +199,14 @@ export default function Optimization() {
       {error ? <ErrorState message={error} /> : null}
       {message ? <p role="status" className="text-sm text-emerald-300">{message}</p> : null}
 
-      <Card title="نتیجه">
+      <Card title={tx("نتیجه", "Result")}>
         {busy ? <Loading /> : result ? (
           <div className="space-y-2 text-sm">
             <p>
-              بهترین پارامترها: <code>{JSON.stringify(result.best_params)}</code> — امتیاز:{" "}
-              {result.best_metric} — پنجره‌ها: {result.windows}
+              {tx("بهترین پارامترها:", "Best parameters:")}{" "}
+              <code>{JSON.stringify(result.best_params)}</code> —{" "}
+              {tx("امتیاز:", "Score:")} {result.best_metric} —{" "}
+              {tx("پنجره‌ها:", "Windows:")} {result.windows}
             </p>
             {result.out_of_sample_metrics.length > 0 ? (
               <p>OOS: {result.out_of_sample_metrics.join(", ")}</p>
@@ -213,11 +217,13 @@ export default function Optimization() {
               disabled={busy}
               className="rounded-md bg-emerald-600 px-3 py-1 disabled:opacity-50"
             >
-              اعمال روی استراتژی
+              {tx("اعمال روی استراتژی", "Apply to strategy")}
             </button>
           </div>
         ) : (
-          <EmptyState title="نتیجه‌ای بهینه‌سازی نشده" />
+          <EmptyState
+            title={tx("نتیجه‌ای بهینه‌سازی نشده", "No optimization result")}
+          />
         )}
       </Card>
     </div>

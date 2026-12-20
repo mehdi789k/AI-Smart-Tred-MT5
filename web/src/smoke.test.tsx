@@ -71,19 +71,25 @@ const apiFetch = vi.hoisted(() =>
       ];
     }
     if (path === "/api/strategies") {
-      return [
-        {
-          id: 1,
-          name: "sma-opt",
-          type: "sma",
-          symbol: "EURUSD",
-          timeframe: "M1",
-          parameters: { fast: 5, slow: 10, allow_short: true },
-          enabled: true,
-          version: 1,
-        },
-      ];
-    }
+          return [
+            {
+              id: 1,
+              name: "sma-opt",
+              type: "sma",
+              symbol: "EURUSD",
+              timeframe: "M1",
+              parameters: { fast: 5, slow: 10, allow_short: true },
+              enabled: true,
+              version: 1,
+            },
+          ];
+        }
+        if (path.startsWith("/api/strategies/") && path.includes("/versions/") && path.endsWith("/code")) {
+          return { code: "" };
+        }
+        if (path.startsWith("/api/strategies/") && path.includes("/versions")) {
+          return [];
+        }
     if (path === "/api/symbols") {
           return [
             { id: 1, symbol: "EURUSD", display_name: "EURUSD" },
@@ -646,21 +652,53 @@ describe("dashboard smoke", () => {
       });
 
   it("switches the UI to English and LTR", async () => {
-    const user = userEvent.setup();
-    setToken("existing-token");
-    renderApp("/overview");
-    expect(
-      await screen.findByRole("heading", { name: "نمای کلی" }),
-    ).toBeInTheDocument();
+      const user = userEvent.setup();
+      setToken("existing-token");
+      renderApp("/overview");
+      expect(
+        await screen.findByRole("heading", { name: "نمای کلی" }),
+      ).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText("زبان"), "en");
+      await user.selectOptions(screen.getByLabelText("زبان"), "en");
 
-    expect(
-      await screen.findByRole("heading", { name: "Overview" }),
-    ).toBeInTheDocument();
-    expect(document.documentElement).toHaveAttribute("lang", "en");
-    expect(document.documentElement).toHaveAttribute("dir", "ltr");
-  });
+      expect(
+        await screen.findByRole("heading", { name: "Overview" }),
+      ).toBeInTheDocument();
+      expect(document.documentElement).toHaveAttribute("lang", "en");
+      expect(document.documentElement).toHaveAttribute("dir", "ltr");
+    });
+
+    it("translates the models page into English", async () => {
+      const user = userEvent.setup();
+      setToken("existing-token");
+      renderApp("/models");
+      expect(
+        await screen.findByRole("heading", { name: /مدل‌ها و آموزش/ }),
+      ).toBeInTheDocument();
+
+      await user.selectOptions(screen.getByLabelText("زبان"), "en");
+
+      expect(
+        await screen.findByRole("heading", { name: "Models and training" }),
+      ).toBeInTheDocument();
+      expect(document.body.textContent ?? "").toContain("Test samples:");
+    });
+
+    it("translates the strategies page into English", async () => {
+      const user = userEvent.setup();
+      setToken("existing-token");
+      renderApp("/strategies");
+      expect(
+        await screen.findByRole("heading", { name: /استراتژیها و بکتست/ }),
+      ).toBeInTheDocument();
+
+      await user.selectOptions(screen.getByLabelText("زبان"), "en");
+
+      expect(
+        await screen.findByRole("heading", { name: "Strategies and backtests" }),
+      ).toBeInTheDocument();
+      expect(await screen.findByText("Upload code")).toBeInTheDocument();
+    });
 
   it("shows decisions and execution logs in Logs tabs", async () => {
     const user = userEvent.setup();

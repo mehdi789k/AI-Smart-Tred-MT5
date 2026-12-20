@@ -1,4 +1,5 @@
 import { EmptyState } from "./ui";
+import { useI18n } from "../i18n";
 
 export type Candle = {
   time: string | null;
@@ -14,8 +15,9 @@ export type EquityPoint = {
 };
 
 export function CandleChart({ bars }: { bars: Candle[] }) {
+  const { tx } = useI18n();
   if (bars.length === 0) {
-    return <EmptyState title="دادهی کندل برای این نماد نیست" />;
+    return <EmptyState title={tx("دادهی کندل برای این نماد نیست", "No candle data for this symbol")} />;
   }
   const width = 600;
   const height = 220;
@@ -34,7 +36,7 @@ export function CandleChart({ bars }: { bars: Candle[] }) {
     <svg
       viewBox={`0 0 ${width} ${height}`}
       role="img"
-      aria-label="نمودار کندل"
+      aria-label={tx("نمودار کندل", "Candlestick chart")}
       data-testid="candle-chart"
       className="h-56 w-full"
     >
@@ -65,8 +67,9 @@ export function CandleChart({ bars }: { bars: Candle[] }) {
 }
 
 export function EquityCurve({ points }: { points: EquityPoint[] }) {
+  const { tx } = useI18n();
   if (points.length === 0) {
-    return <EmptyState title="منحنی سود و زیان خالی است" />;
+    return <EmptyState title={tx("منحنی سود و زیان خالی است", "Equity curve is empty")} />;
   }
   const width = 600;
   const height = 220;
@@ -87,7 +90,7 @@ export function EquityCurve({ points }: { points: EquityPoint[] }) {
     <svg
       viewBox={`0 0 ${width} ${height}`}
       role="img"
-      aria-label="منحنی سود و زیان"
+      aria-label={tx("منحنی سود و زیان", "Equity curve")}
       data-testid="equity-chart"
       className="h-56 w-full"
     >

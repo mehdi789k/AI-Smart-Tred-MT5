@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api/client";
 import { Card, EmptyState, ErrorState, Loading } from "../components/ui";
+import { useI18n } from "../i18n";
 
 type Strategy = {
   id: number;
@@ -59,6 +60,7 @@ const emptyForm = {
 };
 
 export default function Strategies() {
+  const { tx } = useI18n();
   const [strategies, setStrategies] = useState<Strategy[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [form, setForm] = useState(emptyForm);
@@ -151,17 +153,17 @@ export default function Strategies() {
           method: "POST",
           body: JSON.stringify(payload),
         });
-        setMessage("استراتژی ساخته شد");
+        setMessage(tx("استراتژی ساخته شد", "Strategy created"));
       } else {
         await apiFetch<Strategy>(`/api/strategies/${selectedId}`, {
           method: "PATCH",
           body: JSON.stringify(payload),
         });
-        setMessage("استراتژی بهروزرسانی شد");
+        setMessage(tx("استراتژی بهروزرسانی شد", "Strategy updated"));
       }
       await loadStrategies();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "ذخیره ناموفق بود");
+      setError(err instanceof Error ? err.message : tx("ذخیره ناموفق بود", "Save failed"));
     } finally {
       setBusy(false);
     }
@@ -189,9 +191,9 @@ export default function Strategies() {
         }),
       });
       setResult(created);
-      setMessage("بکتست با پیش‌فرض‌ها اجرا شد");
+      setMessage(tx("بکتست با پیش‌فرض‌ها اجرا شد", "Backtest run with defaults"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "بکتست ناموفق بود");
+      setError(err instanceof Error ? err.message : tx("بکتست ناموفق بود", "Backtest failed"));
     } finally {
       setBusy(false);
     }
@@ -206,9 +208,9 @@ export default function Strategies() {
         `/api/strategies/${selectedId}/versions/${codeVersion}/code?filename=strategy.py&code=${encodeURIComponent(code)}`,
         { method: "POST" },
       );
-      setMessage("کد آپلود شد");
+      setMessage(tx("کد آپلود شد", "Code uploaded"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "آپلود کد ناموفق بود");
+      setError(err instanceof Error ? err.message : tx("آپلود کد ناموفق بود", "Upload code failed"));
     } finally {
       setBusy(false);
     }
@@ -223,8 +225,8 @@ export default function Strategies() {
       );
       setDiff(payload);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "diff ناموفق بود");
-    }
+      setError(err instanceof Error ? err.message : tx("diff ناموفق بود", "Diff failed"));
+          }
   }
 
   async function runExecutionCheck() {
@@ -237,8 +239,8 @@ export default function Strategies() {
       );
       setMessage((JSON.stringify(payload) as string));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "check ناموفق بود");
-    }
+      setError(err instanceof Error ? err.message : tx("check ناموفق بود", "Execution check failed"));
+          }
   }
 
   async function downloadCsv() {
@@ -257,7 +259,7 @@ export default function Strategies() {
       anchor.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "دانلود ناموفق بود");
+      setError(err instanceof Error ? err.message : tx("دانلود ناموفق بود", "Download failed"));
     }
   }
 
@@ -266,21 +268,21 @@ export default function Strategies() {
     try {
       await apiFetch<void>(`/api/backtests/${id}`, { method: "DELETE" });
       setResult(null);
-      setMessage("اجرا حذف شد");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "حذف ناموفق بود");
-    }
+      setMessage(tx("اجرا حذف شد", "Run deleted"));
+          } catch (err) {
+            setError(err instanceof Error ? err.message : tx("حذف ناموفق بود", "Delete failed"));
+          }
   }
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">استراتژیها و بکتست</h1>
+      <h1 className="text-2xl font-semibold">{tx("استراتژیها و بکتست", "Strategies and backtests")}</h1>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card title="لیست استراتژیها">
-          {strategies.length === 0 ? (
-            <EmptyState title="استراتژی‌ای وجود ندارد" />
-          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              <Card title={tx("لیست استراتژیها", "Strategies")}>
+                {strategies.length === 0 ? (
+                  <EmptyState title={tx("استراتژی‌ای وجود ندارد", "No strategies")} />
+                ) : (
             <ul className="space-y-2 text-sm">
               {strategies.map((strategy) => (
                 <li key={strategy.id}>
@@ -301,64 +303,74 @@ export default function Strategies() {
           )}
         </Card>
 
-        <Card title={selectedId === null ? "ساخت استراتژی" : "ویرایش استراتژی"}>
-          <form onSubmit={save} className="space-y-2 text-sm">
-            <input
-              value={form.name}
-              onChange={(event) => setForm({ ...form, name: event.target.value })}
-              placeholder="نام"
-              className="w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                value={form.type}
-                onChange={(event) => setForm({ ...form, type: event.target.value })}
-                placeholder="type"
-                className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
-              />
-              <input
-                value={form.symbol}
-                onChange={(event) => setForm({ ...form, symbol: event.target.value })}
-                placeholder="نماد"
-                className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
-              />
-              <input
-                value={form.timeframe}
-                onChange={(event) => setForm({ ...form, timeframe: event.target.value })}
-                placeholder="timeframe"
-                className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
-              />
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={form.enabled}
-                  onChange={(event) => setForm({ ...form, enabled: event.target.checked })}
-                />
-                فعال
-              </label>
-            </div>
-            <textarea
-              value={form.parameters}
-              onChange={(event) => setForm({ ...form, parameters: event.target.value })}
-              rows={5}
-              className="w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-1 font-mono"
-            />
-            <button
-              type="submit"
-              disabled={busy}
-              className="rounded-md bg-sky-600 px-3 py-1 disabled:opacity-50"
-            >
-              {busy ? "در حال ذخیره…" : selectedId === null ? "ساخت" : "به‌روزرسانی"}
-            </button>
-          </form>
-        </Card>
-      </div>
+        <Card
+                  title={
+                    selectedId === null
+                      ? tx("ساخت استراتژی", "Create strategy")
+                      : tx("ویرایش استراتژی", "Edit strategy")
+                  }
+                >
+                  <form onSubmit={save} className="space-y-2 text-sm">
+                    <input
+                      value={form.name}
+                      onChange={(event) => setForm({ ...form, name: event.target.value })}
+                      placeholder={tx("نام", "Name")}
+                      className="w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        value={form.type}
+                        onChange={(event) => setForm({ ...form, type: event.target.value })}
+                        placeholder={tx("type", "type")}
+                        className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
+                      />
+                      <input
+                        value={form.symbol}
+                        onChange={(event) => setForm({ ...form, symbol: event.target.value })}
+                        placeholder={tx("نماد", "Symbol")}
+                        className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
+                      />
+                      <input
+                        value={form.timeframe}
+                        onChange={(event) => setForm({ ...form, timeframe: event.target.value })}
+                        placeholder={tx("timeframe", "timeframe")}
+                        className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
+                      />
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={form.enabled}
+                          onChange={(event) => setForm({ ...form, enabled: event.target.checked })}
+                        />
+                        {tx("فعال", "Enabled")}
+                      </label>
+                    </div>
+                    <textarea
+                      value={form.parameters}
+                      onChange={(event) => setForm({ ...form, parameters: event.target.value })}
+                      rows={5}
+                      className="w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-1 font-mono"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="rounded-md bg-sky-600 px-3 py-1 disabled:opacity-50"
+                    >
+                      {busy
+                        ? tx("در حال ذخیره…", "Saving…")
+                        : selectedId === null
+                          ? tx("ساخت", "Create")
+                          : tx("به‌روزرسانی", "Update")}
+                    </button>
+                  </form>
+                </Card>
+              </div>
 
       {error ? <ErrorState message={error} /> : null}
       {message ? <p role="status" className="text-sm text-emerald-300">{message}</p> : null}
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Card title="نسخه‌ها و کد">
+        <Card title={tx("نسخه‌ها و کد", "Versions and code")}>
           <div className="space-y-2 text-sm">
             <div className="flex flex-wrap gap-2">
               <select
@@ -375,11 +387,11 @@ export default function Strategies() {
               <button
                 type="button"
                 onClick={uploadCode}
-                disabled={busy}
-                className="rounded-md border border-slate-700 px-3 py-1"
-              >
-                آپلود کد
-              </button>
+                                disabled={busy}
+                                className="rounded-md border border-slate-700 px-3 py-1"
+                              >
+                                {tx("آپلود کد", "Upload code")}
+                              </button>
             </div>
             <textarea
               value={code}
@@ -402,16 +414,16 @@ export default function Strategies() {
                 className="w-20 rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
               />
               <button type="button" onClick={runDiff} className="rounded-md border border-slate-700 px-3 py-1">
-                diff
-              </button>
-              <button
-                type="button"
-                onClick={runExecutionCheck}
-                disabled={busy}
-                className="rounded-md border border-slate-700 px-3 py-1"
-              >
-                execution-check
-              </button>
+                              {tx("diff", "Diff")}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={runExecutionCheck}
+                              disabled={busy}
+                              className="rounded-md border border-slate-700 px-3 py-1"
+                            >
+                              {tx("execution-check", "Execution check")}
+                            </button>
             </div>
             {diff ? (
               <pre className="overflow-auto rounded-md bg-slate-950 p-2 text-xs">
@@ -421,7 +433,7 @@ export default function Strategies() {
           </div>
         </Card>
 
-        <Card title="بکتست">
+        <Card title={tx("بکتست", "Backtest")}>
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -432,13 +444,13 @@ export default function Strategies() {
             <input
               value={backtest.symbol}
               onChange={(event) => setBacktest({ ...backtest, symbol: event.target.value })}
-              placeholder="نماد"
-              className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
-            />
-            <input
-              value={backtest.timeframe}
-              onChange={(event) => setBacktest({ ...backtest, timeframe: event.target.value })}
-              placeholder="timeframe"
+              placeholder={tx("نماد", "Symbol")}
+                            className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
+                          />
+                          <input
+                            value={backtest.timeframe}
+                            onChange={(event) => setBacktest({ ...backtest, timeframe: event.target.value })}
+                            placeholder={tx("timeframe", "timeframe")}
               className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1"
             />
             <input
@@ -469,29 +481,35 @@ export default function Strategies() {
               disabled={busy || !backtest.start || !backtest.end}
               className="col-span-2 rounded-md bg-sky-600 px-3 py-1 disabled:opacity-50"
             >
-              {busy ? "در حال اجرا…" : "اجرا"}
+              {busy ? tx("در حال اجرا…", "Running…") : tx("اجرا", "Run")}
             </button>
           </form>
 
           {result ? (
             <div className="mt-3 space-y-2 text-sm">
               <p>
-                نهایی: {result.final_equity ?? "—"} — معامله: {result.trade_count} — سود:{" "}
-                {result.net_profit ?? "—"} — برد: {result.win_rate ?? "—"}
+                {tx(
+                                  "نهایی: {final_equity} — معامله: {trade_count} — سود: {net_profit} — برد: {win_rate}",
+                                  "Final: {final_equity} — Trades: {trade_count} — Profit: {net_profit} — Win rate: {win_rate}",
+                                )
+                                  .replace("{final_equity}", String(result.final_equity ?? "—"))
+                                  .replace("{trade_count}", String(result.trade_count))
+                                  .replace("{net_profit}", String(result.net_profit ?? "—"))
+                                  .replace("{win_rate}", String(result.win_rate ?? "—"))}
               </p>
               <div className="flex gap-2">
                 <button type="button" onClick={downloadCsv} className="rounded-md border border-slate-700 px-2 py-1">
-                  دانلود CSV
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void deleteRun(result.id)}
-                  className="rounded-md border border-rose-700 px-2 py-1 text-rose-300"
-                >
-                  حذف اجرا
-                </button>
+                                  {tx("دانلود CSV", "Download CSV")}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void deleteRun(result.id)}
+                                  className="rounded-md border border-rose-700 px-2 py-1 text-rose-300"
+                                >
+                                  {tx("حذف اجرا", "Delete run")}
+                                </button>
               </div>
-              <svg viewBox="0 0 400 120" className="h-32 w-full" role="img" aria-label="نمودار تناسب سرمایه">
+              <svg viewBox="0 0 400 120" className="h-32 w-full" role="img" aria-label={tx("نمودار تناسب سرمایه", "Equity curve")}>
                 <polyline
                   points={result.equity_curve
                     .map((point, index) => {
@@ -511,10 +529,10 @@ export default function Strategies() {
               <table className="w-full text-xs">
                 <thead>
                   <tr className="text-slate-400">
-                    <th className="text-start">سمت</th>
-                    <th className="text-end">ورود</th>
-                    <th className="text-end">خروج</th>
-                    <th className="text-end">خالص</th>
+                    <th className="text-start">{tx("سمت", "Side")}</th>
+                                        <th className="text-end">{tx("ورود", "Entry")}</th>
+                                        <th className="text-end">{tx("خروج", "Exit")}</th>
+                                        <th className="text-end">{tx("خالص", "Net")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -530,7 +548,7 @@ export default function Strategies() {
               </table>
             </div>
           ) : (
-            <EmptyState title="نتیجه‌ای اجرا نشده" />
+            <EmptyState title={tx("نتیجه‌ای اجرا نشده", "No result")} />
           )}
         </Card>
       </div>
