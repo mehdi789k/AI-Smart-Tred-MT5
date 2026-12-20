@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+import re
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, Query, Response
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.routes.auth import current_user
@@ -14,6 +15,21 @@ from app.models import Decision, StrategyExecutionLog, User
 
 router = APIRouter(prefix="/api", tags=["logs"])
 DbSession = Annotated[Session, Depends(get_db)]
+
+LOG_RETENTION_DAYS = 30
+LOG_MAX_ROWS = 200_000
+_SECRET_PATTERN = re.compile(
+    r"(?i)\b(api[_-]?key|token|secret|password)\b\s*[=:]\s*\S+"
+)
+
+
+def _redact_text(value: str) -> str:
+    """Redact obvious credential assignments and cap free-text length."""
+    return _SECRET_PATTERN.sub(r"\1=***", value)[:512]
+
+
+def _pagination_header(response: Response, total: int) -> None:
+    response.headers["X-Total-Count"] = str(total)
 
 
 def _decision_payload(decision: Decision) -> dict:
@@ -27,7 +43,7 @@ def _decision_payload(decision: Decision) -> dict:
         "ml_side": decision.ml_side,
         "ml_score": decision.ml_score,
         "ml_confidence": decision.ml_confidence,
-        "ml_reason": decision.ml_reason,
+        "ml_reason": _redact_text(decision.ml_reason),
         "ml_evaluated": decision.ml_evaluated,
         "ml_filtered": decision.ml_filtered,
         "model_id": decision.model_id,
@@ -43,7 +59,7 @@ def _execution_payload(entry: StrategyExecutionLog) -> dict:
         "strategy_version": entry.strategy_version,
         "code_sha256": entry.code_sha256,
         "allowed": entry.allowed,
-        "reason": entry.reason,
+        "reason": _redact_text(entry.reason),
         "created_at": entry.created_at.isoformat() if entry.created_at else None,
     }
 
@@ -52,14 +68,35 @@ def _execution_payload(entry: StrategyExecutionLog) -> dict:
 def list_decisions(
     user: Annotated[User, Depends(current_user)],
     db: DbSession,
+    response: Response,
     symbol: str | None = Query(default=None),
+    timeframe: str | None = Query(default=None),
+    strategy_id: int | None = Query(default=None),
+    ml_evaluated: bool | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> list[dict]:
-    statement = select(Decision).order_by(Decision.created_at.desc(), Decision.id.desc())
+    conditions: list[Any] = []
     if symbol is not None:
-        statement = statement.where(Decision.symbol == symbol)
-    statement = statement.offset(offset).limit(limit)
+        conditions.append(Decision.symbol == symbol)
+    if timeframe is not None:
+        conditions.append(Decision.timeframe == timeframe)
+    if strategy_id is not None:
+        conditions.append(Decision.strategy_id == strategy_id)
+    if ml_evaluated is not None:
+        conditions.append(Decision.ml_evaluated.is_(ml_evaluated))
+
+    total = db.scalar(
+        select(func.count()).select_from(Decision).where(*conditions)
+    ) or 0
+    statement = (
+        select(Decision)
+        .order_by(Decision.created_at.desc(), Decision.id.desc())
+        .where(*conditions)
+        .offset(offset)
+        .limit(limit)
+    )
+    _pagination_header(response, int(total))
     return [_decision_payload(decision) for decision in db.scalars(statement).all()]
 
 
@@ -67,15 +104,70 @@ def list_decisions(
 def list_execution_logs(
     user: Annotated[User, Depends(current_user)],
     db: DbSession,
+    response: Response,
     strategy_id: int | None = Query(default=None),
+    strategy_version: int | None = Query(default=None),
+    allowed: bool | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> list[dict]:
-    statement = select(StrategyExecutionLog).order_by(
-        StrategyExecutionLog.created_at.desc(),
-        StrategyExecutionLog.id.desc(),
-    )
+    conditions: list[Any] = []
     if strategy_id is not None:
-        statement = statement.where(StrategyExecutionLog.strategy_id == strategy_id)
-    statement = statement.offset(offset).limit(limit)
+        conditions.append(StrategyExecutionLog.strategy_id == strategy_id)
+    if strategy_version is not None:
+        conditions.append(
+            StrategyExecutionLog.strategy_version == strategy_version
+        )
+    if allowed is not None:
+        conditions.append(StrategyExecutionLog.allowed.is_(allowed))
+
+    total = db.scalar(
+        select(func.count())
+        .select_from(StrategyExecutionLog)
+        .where(*conditions)
+    ) or 0
+    statement = (
+        select(StrategyExecutionLog)
+        .order_by(
+            StrategyExecutionLog.created_at.desc(),
+            StrategyExecutionLog.id.desc(),
+        )
+        .where(*conditions)
+        .offset(offset)
+        .limit(limit)
+    )
+    _pagination_header(response, int(total))
     return [_execution_payload(entry) for entry in db.scalars(statement).all()]
+
+
+@router.get("/logs/meta")
+def logs_metadata(
+    user: Annotated[User, Depends(current_user)],
+    db: DbSession,
+) -> dict:
+    decision_count = db.scalar(select(func.count()).select_from(Decision)) or 0
+    execution_count = (
+        db.scalar(
+            select(func.count()).select_from(StrategyExecutionLog)
+        )
+        or 0
+    )
+    return {
+        "retention": {
+            "days": LOG_RETENTION_DAYS,
+            "max_rows": LOG_MAX_ROWS,
+            "purge_enabled": False,
+        },
+        "redaction": {
+            "fields": ["ml_reason", "reason"],
+            "secret_fields": ["api_key", "token", "secret", "password"],
+            "patterns": ["credential assignments"],
+            "ui_truncates": ["code_sha256"],
+            "note": "free-text reasons are redacted before the API response",
+        },
+        "pagination": {"default_limit": 50, "max_limit": 200},
+        "counts": {
+            "decisions": int(decision_count),
+            "execution": int(execution_count),
+        },
+    }

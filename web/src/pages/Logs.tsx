@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { apiFetch } from "../api/client";
+import { apiFetch, apiFetchPage } from "../api/client";
 import { Card, EmptyState, ErrorState, Loading } from "../components/ui";
 import { useI18n } from "../i18n";
 
@@ -50,6 +50,34 @@ type ExecutionLog = {
   created_at: string | null;
 };
 
+type LogMeta = {
+  retention: {
+    days: number;
+    max_rows: number;
+    purge_enabled: boolean;
+  };
+  redaction: {
+    fields: string[];
+    secret_fields: string[];
+    patterns: string[];
+    ui_truncates: string[];
+    note: string;
+  };
+  pagination: { default_limit: number; max_limit: number };
+  counts: { decisions: number; execution: number };
+};
+
+type DecisionFilters = {
+  symbol: string;
+  timeframe: string;
+  ml_evaluated: string;
+};
+
+type ExecutionFilters = {
+  strategy_id: string;
+  allowed: string;
+};
+
 type TabId = "backtests" | "orders" | "decisions" | "execution";
 
 const TABS: Array<{ id: TabId; key: string }> = [
@@ -59,9 +87,51 @@ const TABS: Array<{ id: TabId; key: string }> = [
   { id: "execution", key: "logs.tab_execution" },
 ];
 
+const PAGE_SIZE_OPTIONS = [25, 50, 100];
+
 function formatTime(value: string | null): string {
   if (!value) return "—";
   return value.slice(0, 16).replace("T", " ");
+}
+
+function Pagination({
+  page,
+  total,
+  pageSize,
+  onPrev,
+  onNext,
+}: {
+  page: number;
+  total: number;
+  pageSize: number;
+  onPrev: () => void;
+  onNext: () => void;
+}) {
+  const { t } = useI18n();
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+      <button
+        type="button"
+        onClick={onPrev}
+        disabled={page === 0}
+        className="rounded-md border border-slate-700 px-2 py-1 disabled:opacity-40"
+      >
+        {t("logs.previous")}
+      </button>
+      <span aria-live="polite">
+        {t("logs.page_info", { page: page + 1, total: totalPages })}
+      </span>
+      <button
+        type="button"
+        onClick={onNext}
+        disabled={page >= totalPages - 1}
+        className="rounded-md border border-slate-700 px-2 py-1 disabled:opacity-40"
+      >
+        {t("logs.next")}
+      </button>
+    </div>
+  );
 }
 
 export default function Logs() {
@@ -74,22 +144,67 @@ export default function Logs() {
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [decisionFilters, setDecisionFilters] = useState<DecisionFilters>({
+    symbol: "",
+    timeframe: "",
+    ml_evaluated: "",
+  });
+  const [executionFilters, setExecutionFilters] = useState<ExecutionFilters>({
+    strategy_id: "",
+    allowed: "",
+  });
+  const [decisionPage, setDecisionPage] = useState(0);
+  const [executionPage, setExecutionPage] = useState(0);
+  const [pageSize, setPageSize] = useState(50);
+  const [decisionTotal, setDecisionTotal] = useState(0);
+  const [executionTotal, setExecutionTotal] = useState(0);
+  const [meta, setMeta] = useState<LogMeta | null>(null);
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
+
+    const decisionParams = new URLSearchParams({
+      limit: String(pageSize),
+      offset: String(decisionPage * pageSize),
+    });
+    if (decisionFilters.symbol) {
+      decisionParams.set("symbol", decisionFilters.symbol);
+    }
+    if (decisionFilters.timeframe) {
+      decisionParams.set("timeframe", decisionFilters.timeframe);
+    }
+    if (decisionFilters.ml_evaluated) {
+      decisionParams.set("ml_evaluated", decisionFilters.ml_evaluated);
+    }
+
+    const executionParams = new URLSearchParams({
+      limit: String(pageSize),
+      offset: String(executionPage * pageSize),
+    });
+    if (executionFilters.strategy_id) {
+      executionParams.set("strategy_id", executionFilters.strategy_id);
+    }
+    if (executionFilters.allowed) {
+      executionParams.set("allowed", executionFilters.allowed);
+    }
+
     Promise.all([
       apiFetch<BacktestSummary[]>("/api/backtests"),
       apiFetch<OrderRow[]>("/api/orders?limit=50"),
-      apiFetch<Decision[]>("/api/logs/decisions"),
-      apiFetch<ExecutionLog[]>("/api/logs/execution"),
+      apiFetchPage<Decision[]>(`/api/logs/decisions?${decisionParams.toString()}`),
+      apiFetchPage<ExecutionLog[]>(`/api/logs/execution?${executionParams.toString()}`),
+      apiFetch<LogMeta>("/api/logs/meta"),
     ])
-      .then(([backtestRows, orderRows, decisionRows, executionRows]) => {
+      .then(([backtestRows, orderRows, decisionPageData, executionPageData, metaData]) => {
         if (!alive) return;
         setBacktests(backtestRows);
         setOrders(orderRows);
-        setDecisions(decisionRows);
-        setExecution(executionRows);
+        setDecisions(decisionPageData.items);
+        setDecisionTotal(decisionPageData.total);
+        setExecution(executionPageData.items);
+        setExecutionTotal(executionPageData.total);
+        setMeta(metaData);
         setError(null);
       })
       .catch(() => {
@@ -101,7 +216,7 @@ export default function Logs() {
     return () => {
       alive = false;
     };
-  }, [t]);
+  }, [t, decisionPage, executionPage, pageSize, decisionFilters, executionFilters]);
 
   const matches = (row: object) =>
     JSON.stringify(row).toLowerCase().includes(query.toLowerCase());
@@ -267,6 +382,150 @@ export default function Logs() {
         />
       </Card>
 
+      <Card title={t("logs.filters")}>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="flex flex-col gap-1 text-xs text-slate-400">
+            {t("logs.symbol_filter")}
+            <input
+              value={decisionFilters.symbol}
+              onChange={(event) => {
+                setDecisionFilters((current) => ({
+                  ...current,
+                  symbol: event.target.value,
+                }));
+                setDecisionPage(0);
+              }}
+              className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-sm"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-slate-400">
+            {t("logs.timeframe_filter")}
+            <input
+              value={decisionFilters.timeframe}
+              onChange={(event) => {
+                setDecisionFilters((current) => ({
+                  ...current,
+                  timeframe: event.target.value,
+                }));
+                setDecisionPage(0);
+              }}
+              className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-sm"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-slate-400">
+            {t("logs.evaluated_filter")}
+            <select
+              value={decisionFilters.ml_evaluated}
+              onChange={(event) => {
+                setDecisionFilters((current) => ({
+                  ...current,
+                  ml_evaluated: event.target.value,
+                }));
+                setDecisionPage(0);
+              }}
+              className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-sm"
+            >
+              <option value="">—</option>
+              <option value="true">{t("logs.yes")}</option>
+              <option value="false">{t("logs.no")}</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-slate-400">
+            {t("logs.page_size")}
+            <select
+              value={pageSize}
+              onChange={(event) => {
+                setPageSize(Number(event.target.value));
+                setDecisionPage(0);
+                setExecutionPage(0);
+              }}
+              className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-sm"
+            >
+              {PAGE_SIZE_OPTIONS.map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {activeTab === "execution" ? (
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-xs text-slate-400">
+              {t("logs.strategy_id_filter")}
+              <input
+                type="number"
+                value={executionFilters.strategy_id}
+                onChange={(event) => {
+                  setExecutionFilters((current) => ({
+                    ...current,
+                    strategy_id: event.target.value,
+                  }));
+                  setExecutionPage(0);
+                }}
+                className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-slate-400">
+              {t("logs.allowed_filter")}
+              <select
+                value={executionFilters.allowed}
+                onChange={(event) => {
+                  setExecutionFilters((current) => ({
+                    ...current,
+                    allowed: event.target.value,
+                  }));
+                  setExecutionPage(0);
+                }}
+                className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-sm"
+              >
+                <option value="">—</option>
+                <option value="true">{t("logs.yes")}</option>
+                <option value="false">{t("logs.no")}</option>
+              </select>
+            </label>
+          </div>
+        ) : null}
+      </Card>
+
+      <Card title={t("logs.retention")}>
+        {meta && meta.retention && meta.redaction && meta.counts ? (
+          <div className="grid gap-1 text-sm sm:grid-cols-2">
+            <p>
+              {t("logs.retention_days")}:{" "}
+              <span className="font-mono">{meta.retention.days}</span>
+            </p>
+            <p>
+              {t("logs.retention_rows")}:{" "}
+              <span className="font-mono">{meta.retention.max_rows}</span>
+            </p>
+            <p>
+              {t("logs.retention_purge")}:{" "}
+              {meta.retention.purge_enabled ? t("logs.yes") : t("logs.no")}
+            </p>
+            <p>
+              {t("logs.decisions_count")}:{" "}
+              <span className="font-mono">{meta.counts.decisions}</span>
+            </p>
+            <p>
+              {t("logs.execution_count")}:{" "}
+              <span className="font-mono">{meta.counts.execution}</span>
+            </p>
+            <p className="sm:col-span-2">
+              {t("logs.redaction_fields")}:{" "}
+              <span className="font-mono">
+                {meta.redaction.fields.join(", ")}
+              </span>
+            </p>
+            <p className="text-xs text-slate-400 sm:col-span-2">
+              {meta.redaction.note}
+            </p>
+          </div>
+        ) : (
+          <EmptyState title={t("logs.retention")} />
+        )}
+      </Card>
+
       <div className="flex flex-wrap gap-2">
         {TABS.map((tab) => (
           <button
@@ -290,6 +549,24 @@ export default function Logs() {
 
       <Card title={t(TABS.find((tab) => tab.id === activeTab)?.key ?? "logs.title")}>
         {content()}
+        {activeTab === "decisions" && decisionTotal > 0 ? (
+          <Pagination
+            page={decisionPage}
+            total={decisionTotal}
+            pageSize={pageSize}
+            onPrev={() => setDecisionPage((page) => Math.max(0, page - 1))}
+            onNext={() => setDecisionPage((page) => page + 1)}
+          />
+        ) : null}
+        {activeTab === "execution" && executionTotal > 0 ? (
+          <Pagination
+            page={executionPage}
+            total={executionTotal}
+            pageSize={pageSize}
+            onPrev={() => setExecutionPage((page) => Math.max(0, page - 1))}
+            onNext={() => setExecutionPage((page) => page + 1)}
+          />
+        ) : null}
       </Card>
     </div>
   );

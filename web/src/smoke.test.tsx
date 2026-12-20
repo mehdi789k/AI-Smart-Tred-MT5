@@ -6,6 +6,15 @@ import { AuthProvider } from "./auth/AuthContext";
 import { AppRoutes } from "./App";
 import { setToken } from "./api/client";
 
+const apiFetchPage = vi.hoisted(() =>
+  vi.fn(
+    async (path: string): Promise<{ items: unknown[]; total: number }> => ({
+      items: [],
+      total: 0,
+    }),
+  ),
+);
+
 const apiFetch = vi.hoisted(() =>
   vi.fn(async (path: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
@@ -459,7 +468,7 @@ const apiFetch = vi.hoisted(() =>
 
 vi.mock("./api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./api/client")>();
-  return { ...actual, apiFetch };
+  return { ...actual, apiFetch, apiFetchPage };
 });
 
 function renderApp(entry: string) {
@@ -474,7 +483,8 @@ function renderApp(entry: string) {
 
 beforeEach(() => {
   localStorage.clear();
-  apiFetch.mockClear();
+    apiFetch.mockClear();
+    apiFetchPage.mockClear();
 });
 
 describe("dashboard smoke", () => {
@@ -664,45 +674,74 @@ describe("dashboard smoke", () => {
         if (path === "/api/logs/execution") return [];
         return {};
       });
-    apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
-      if (path === "/api/backtests") return [];
-      if (path === "/api/orders?limit=50") return [];
-      if (path === "/api/logs/decisions") {
-        return [
-          {
-            id: 1,
-            strategy_id: 1,
-            symbol: "EURUSD",
-            timeframe: "M1",
-            bar_time: "2026-12-20T10:00:00+00:00",
-            strategy_side: "buy",
-            ml_side: "buy",
-            ml_score: 0.8,
-            ml_confidence: 0.7,
-            ml_reason: "test_signal",
-            ml_evaluated: true,
-            ml_filtered: false,
-            model_id: null,
-            model_version: 1,
-            created_at: "2026-12-20T10:00:00+00:00",
-          },
-        ];
-      }
-      if (path === "/api/logs/execution") {
-        return [
-          {
-            id: 1,
-            strategy_id: 1,
-            strategy_version: 1,
-            code_sha256: "a".repeat(64),
-            allowed: true,
-            reason: "ok",
-            created_at: "2026-12-20T10:01:00+00:00",
-          },
-        ];
-      }
-      return original(path, init);
-    });
+    apiFetchPage.mockImplementation(async (path: string) => {
+          if (path.startsWith("/api/logs/decisions")) {
+            return {
+              items: [
+                {
+                  id: 1,
+                  strategy_id: 1,
+                  symbol: "EURUSD",
+                  timeframe: "M1",
+                  bar_time: "2026-12-20T10:00:00+00:00",
+                  strategy_side: "buy",
+                  ml_side: "buy",
+                  ml_score: 0.8,
+                  ml_confidence: 0.7,
+                  ml_reason: "test_signal",
+                  ml_evaluated: true,
+                  ml_filtered: false,
+                  model_id: null,
+                  model_version: 1,
+                  created_at: "2026-12-20T10:00:00+00:00",
+                },
+              ],
+              total: 1,
+            };
+          }
+          if (path.startsWith("/api/logs/execution")) {
+            return {
+              items: [
+                {
+                  id: 1,
+                  strategy_id: 1,
+                  strategy_version: 1,
+                  code_sha256: "a".repeat(64),
+                  allowed: true,
+                  reason: "ok",
+                  created_at: "2026-12-20T10:01:00+00:00",
+                },
+              ],
+              total: 1,
+            };
+          }
+          return { items: [], total: 0 };
+        });
+        apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+          if (path === "/api/backtests") return [];
+          if (path === "/api/orders?limit=50") return [];
+          if (path === "/api/logs/meta") {
+            return {
+              retention: {
+                days: 30,
+                max_rows: 200_000,
+                purge_enabled: false,
+              },
+              redaction: {
+                fields: ["ml_reason", "reason"],
+                secret_fields: ["api_key", "token", "secret", "password"],
+                patterns: ["credential assignments"],
+                ui_truncates: ["code_sha256"],
+                note: "test",
+              },
+              pagination: { default_limit: 50, max_limit: 200 },
+              counts: { decisions: 1, execution: 1 },
+            };
+          }
+          if (path === "/api/logs/decisions") return [];
+          if (path === "/api/logs/execution") return [];
+          return original(path, init);
+        });
 
     renderApp("/logs");
     expect(

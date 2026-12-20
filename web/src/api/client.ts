@@ -29,7 +29,7 @@ export function setToken(token: string | null): void {
   }
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request(path: string, init: RequestInit = {}): Promise<Response> {
   const token = getToken();
   const headers = new Headers(init.headers);
   if (init.body !== undefined && !headers.has("Content-Type")) {
@@ -57,6 +57,29 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     }
     throw new ApiError(detail, response.status);
   }
+  return response;
+}
+
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await request(path, init);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+export type ApiPage<T> = { items: T; total: number };
+
+export async function apiFetchPage<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<ApiPage<T>> {
+  const response = await request(path, init);
+  if (response.status === 204) return { items: [] as T, total: 0 };
+  const payload = (await response.json()) as T;
+  const totalHeader = response.headers.get("X-Total-Count");
+  const total = totalHeader
+    ? Number(totalHeader)
+    : Array.isArray(payload)
+      ? payload.length
+      : 0;
+  return { items: payload, total };
 }
