@@ -81,6 +81,56 @@ def add_features(
     if "spread" in out.columns:
         out["spread_bps"] = out["spread"].astype(float) * 10_000.0
 
+    # Additional causal indicators: oscillator, trend/volatility, and position
+    # within recent ranges. All calculations use trailing windows only.
+    rsi_period = 14
+    delta = close.diff()
+    gain = delta.clip(lower=0.0).ewm(alpha=1.0 / rsi_period, adjust=False).mean()
+    loss = (-delta.clip(upper=0.0)).ewm(alpha=1.0 / rsi_period, adjust=False).mean()
+    rs = gain / loss.replace(0.0, np.nan)
+    out["rsi_14"] = 100.0 - (100.0 / (1.0 + rs))
+
+    macd_fast, macd_slow, macd_signal = 12, 26, 9
+    macd_line = close.ewm(span=macd_fast, adjust=False).mean() - close.ewm(
+        span=macd_slow, adjust=False
+    ).mean()
+    out["macd"] = macd_line
+    out["macd_signal"] = macd_line.ewm(span=macd_signal, adjust=False).mean()
+    out["macd_hist"] = out["macd"] - out["macd_signal"]
+
+    bb_period, bb_std = 20, 2.0
+    bb_mid = close.rolling(bb_period, min_periods=1).mean()
+    bb_sd = close.rolling(bb_period, min_periods=1).std()
+    out["bb_upper"] = bb_mid + bb_std * bb_sd
+    out["bb_lower"] = bb_mid - bb_std * bb_sd
+    out["bb_width"] = (out["bb_upper"] - out["bb_lower"]) / bb_mid
+    out["bb_pctb"] = (close - out["bb_lower"]) / (out["bb_upper"] - out["bb_lower"])
+
+    donchian_period = 20
+    high_high = out["high"].rolling(donchian_period, min_periods=1).max()
+    low_low = out["low"].rolling(donchian_period, min_periods=1).min()
+    range_ = (high_high - low_low).replace(0.0, np.nan)
+    out["donchian_pos"] = (close - low_low) / range_
+    out["donchian_dist_high"] = (close - high_high) / out["atr_14"].replace(0.0, np.nan)
+    out["donchian_dist_low"] = (close - low_low) / out["atr_14"].replace(0.0, np.nan)
+
+    # ADX (Wilder smoothing) on highs/lows/close.
+    up_move = out["high"].diff()
+    down_move = -out["low"].diff()
+    plus_dm = np.where((up_move > down_move) & (up_move > 0), up_move, 0.0)
+    minus_dm = np.where((down_move > up_move) & (down_move > 0), down_move, 0.0)
+    plus_dm = pd.Series(plus_dm, index=out.index).ewm(
+        alpha=1.0 / 14, adjust=False
+    ).mean()
+    minus_dm = pd.Series(minus_dm, index=out.index).ewm(
+        alpha=1.0 / 14, adjust=False
+    ).mean()
+    atr = out["atr_14"].replace(0.0, np.nan)
+    plus_di = 100.0 * plus_dm / atr
+    minus_di = 100.0 * minus_dm / atr
+    dx = 100.0 * (plus_di - minus_di).abs() / (plus_di + minus_di).replace(0.0, np.nan)
+    out["adx_14"] = dx.ewm(alpha=1.0 / 14, adjust=False).mean()
+
     return out
 
 
