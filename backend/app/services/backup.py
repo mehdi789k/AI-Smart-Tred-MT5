@@ -161,6 +161,7 @@ def restore_offsite_backup(
     if _sha256(Path(archive)) != manifest.sha256:
         raise BackupError("checksum_mismatch")
     target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_name(f"{target.name}.decrypt.tmp")
     try:
         decrypt_file(Path(archive), temp, key)
