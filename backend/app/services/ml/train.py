@@ -76,6 +76,18 @@ def _bars_to_frame(bars: list[dict[str, Any]]) -> pd.DataFrame:
     return frame
 
 
+def _trade_entry_key(trade: dict[str, Any]):
+    entry = pd.Timestamp(trade["entry_time"])
+    if entry.tzinfo is None:
+        return entry.tz_localize("UTC")
+    return entry.tz_convert("UTC")
+
+
+def _sorted_trades(trades: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return trades in entry-time order so splits are chronological."""
+    return sorted(trades, key=_trade_entry_key)
+
+
 def build_training_set(
     bars: list[dict[str, Any]],
     *,
@@ -210,17 +222,19 @@ def build_trade_training_set(
 ) -> tuple[pd.DataFrame, pd.Series, list[str]]:
     """Build a trade-level training set from closed trades and their bars.
 
-    Each sample is the feature row at (or just before) a trade entry; the label
-    is 1 when the trade's net PnL is positive and 0 otherwise. Features remain
-    causal because ``add_features`` only reads trailing windows. Trades without
-    a matching bar are skipped; the caller should treat a small sample as a
-    data problem, not as a successful model.
+    Each sample is the feature row at the signal bar (the bar before a next-open
+    fill, or the last bar before the entry); the label is 1 when the trade's
+    net PnL is positive and 0 otherwise. Features remain causal because
+    ``add_features`` only reads trailing windows. Trades without a matching bar
+    are skipped; the caller should treat a small sample as a data problem, not
+    as a successful model.
     """
     frame = _bars_to_frame_with_time(bars)
     if "utc_time" not in frame.columns:
         raise InsufficientTrainingDataError(
             "trade training requires bars with utc_time timestamps"
         )
+    trades = _sorted_trades(trades)
     times = frame["utc_time"]
     features = add_features(frame)
     feature_columns = [column for column in features.columns if column not in frame.columns]
@@ -234,8 +248,9 @@ def build_trade_training_set(
         else:
             entry = entry.tz_convert("UTC")
         position = int(times.searchsorted(entry, side="right")) - 1
-        if position < 0:
-            continue
+        if position > 0 and times.iloc[position] == entry:
+            # The backtest signal is generated on the bar before a next-open fill.
+            position -= 1
         rows.append(features.iloc[position][feature_columns].astype(float).to_dict())
         targets.append(1 if float(trade["net_pnl"]) > 0 else 0)
 
@@ -600,6 +615,7 @@ def train_model_from_trades(
 ) -> TrainedModel:
     """Train on closed-trade labels with features from each trade entry bar."""
     limit = MAX_MODEL_BYTES if max_model_bytes is None else max_model_bytes
+    trades = _sorted_trades(trades)
     matrix, targets, _feature_columns = build_trade_training_set(bars, trades)
     return _fit_model(
         matrix,
@@ -747,6 +763,7 @@ def train_and_persist_from_trades(
 ) -> tuple[MlTrainingRun, bytes]:
     """Train/register a completed run from closed trades and their bars."""
     limit = MAX_MODEL_BYTES if max_model_bytes is None else max_model_bytes
+    trades = _sorted_trades(trades)
     fingerprint = data_fingerprint or compute_training_fingerprint(
         bars, trades, sample_kind="trades"
     )

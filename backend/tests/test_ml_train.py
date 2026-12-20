@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import random
 from datetime import UTC, datetime, timedelta
 
 import numpy as np
@@ -32,7 +33,7 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from ml.features import causal_feature_check
+from ml.features import add_features, causal_feature_check
 
 engine = create_engine(
     "sqlite://",
@@ -232,7 +233,7 @@ def test_train_and_persist_writes_one_row() -> None:
     assert _count_runs() == 1
 
 
-def test_trade_training_set_uses_entry_features_and_labels() -> None:
+def test_trade_training_set_uses_entry_times_and_labels() -> None:
     bars = _timed_bars(300)
     trades = [
         {
@@ -250,6 +251,24 @@ def test_trade_training_set_uses_entry_features_and_labels() -> None:
     assert set(targets.unique()) == {0, 1}
     assert not matrix.isna().any().any()
 
+
+def test_trade_training_set_uses_signal_bar_before_entry() -> None:
+    bars = _timed_bars(300)
+    trades = [
+        {
+            "entry_time": bars[index]["utc_time"],
+            "exit_time": bars[index + 5]["utc_time"],
+            "net_pnl": 1.0 if index % 2 == 0 else -1.0,
+        }
+        for index in range(50, 100, 5)
+    ]
+
+    matrix, _targets, feature_columns = build_trade_training_set(bars, trades)
+    features = add_features(pd.DataFrame(bars))
+    expected = features.iloc[49][feature_columns].astype(float)
+
+    assert len(matrix) == len(trades)
+    pd.testing.assert_series_equal(matrix.iloc[0], expected, check_names=False)
 
 def test_train_model_from_trades_persists_trade_sample_kind() -> None:
     bars = _timed_bars(300)
@@ -270,6 +289,30 @@ def test_train_model_from_trades_persists_trade_sample_kind() -> None:
     restored = deserialize_model(trained.artifact)
     assert restored["metadata"]["sample_kind"] == "trades"
 
+
+def test_train_model_from_trades_shuffled_is_chronological() -> None:
+    bars = _timed_bars(300)
+    trades = [
+        {
+            "entry_time": bars[index]["utc_time"],
+            "exit_time": bars[index + 5]["utc_time"],
+            "net_pnl": 1.0 if index % 2 == 0 else -1.0,
+        }
+        for index in range(50, 250, 5)
+    ]
+    shuffled = list(trades)
+    random.Random(7).shuffle(shuffled)
+
+    sorted_trained = train_model_from_trades(bars, trades, model_type="random_forest")
+    shuffled_trained = train_model_from_trades(bars, shuffled, model_type="random_forest")
+
+    assert shuffled_trained.metadata["data"]["fingerprint"] == sorted_trained.metadata[
+        "data"
+    ]["fingerprint"]
+    assert shuffled_trained.metadata["split"] == sorted_trained.metadata["split"]
+    assert shuffled_trained.metrics == sorted_trained.metrics
+    split = shuffled_trained.metadata["split"]
+    assert split["test"][0] >= split["val"][1] + split["purge"] + split["embargo"]
 
 def test_api_trains_from_closed_trades(client: TestClient) -> None:
     db = TestingSessionLocal()

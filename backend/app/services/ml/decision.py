@@ -89,17 +89,18 @@ def predict_active(
     symbol: str,
     timeframe: str,
     bars: list[dict[str, Any]],
+    model_id: int | None = None,
 ) -> Prediction:
-    model = db.execute(
-        select(MlModel)
-        .where(
-            MlModel.symbol == symbol,
-            MlModel.timeframe == timeframe,
-            MlModel.is_active.is_(True),
-        )
-        .order_by(MlModel.version.desc())
-        .limit(1)
-    ).scalars().first()
+    statement = select(MlModel).where(
+        MlModel.symbol == symbol,
+        MlModel.timeframe == timeframe,
+    )
+    if model_id is not None:
+        statement = statement.where(MlModel.id == model_id)
+    else:
+        statement = statement.where(MlModel.is_active.is_(True))
+    statement = statement.order_by(MlModel.version.desc()).limit(1)
+    model = db.execute(statement).scalars().first()
     if model is None:
         return Prediction(
             evaluated=False,

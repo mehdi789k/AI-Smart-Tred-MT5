@@ -6,6 +6,11 @@ from typing import Any
 import numpy as np
 import pytest
 from app.models import Base
+from app.services.backtest.costs import CostModel
+from app.services.backtest.engine import BacktestBar, ExitPolicy, run_backtest
+from app.services.backtest.metrics import calculate_metrics
+from app.services.ml import value as value_module
+from app.services.ml.decision import Prediction
 from app.services.ml.scheduler import run_training_job
 from app.services.ml.value import compare_ml_value
 from sqlalchemy import create_engine
@@ -154,5 +159,131 @@ def test_real_signal_computes_deltas_and_consistent_verdict(session_factory) -> 
             assert comparison.expectancy_r_delta > 0
         else:
             assert comparison.reasons
+    finally:
+        session.close()
+
+
+def test_compare_ml_value_window_uses_costs_exit_policy_and_history(session_factory) -> None:
+    session = session_factory()
+    try:
+        returns: list[float] = []
+        for chunk in range(40):
+            direction = 1.0 if chunk % 2 == 0 else -1.0
+            returns.extend([0.002 * direction] * 12)
+        bars = _bars(480, returns)
+        _promote_model(session, bars, seed=22)
+        signals = _momentum_signals(bars)
+
+        history = bars[:240]
+        window = bars[240:]
+        costs = CostModel(contract_size=10_000.0, spread=0.002765)
+        exit_policy = ExitPolicy(
+            atr_period=14,
+            atr_multiplier=1.0,
+            take_profit_atr=2.0,
+            max_hold_seconds=43_200,
+        )
+
+        comparison = compare_ml_value(
+            session,
+            symbol="EURUSD",
+            timeframe="M1",
+            bars=bars,
+            strategy_signals=signals,
+            evaluate_from_index=len(history),
+            history_bars=history,
+            costs=costs,
+            exit_policy=exit_policy,
+            min_samples=20,
+            min_accuracy=0.5,
+        )
+
+        window_bars = [
+            BacktestBar(
+                time=bar["time"],
+                open=float(bar["open"]),
+                high=float(bar["high"]),
+                low=float(bar["low"]),
+                close=float(bar["close"]),
+                volume=float(bar.get("volume", 0.0)),
+            )
+            for bar in window
+        ]
+        baseline_result = run_backtest(
+            window_bars,
+            signals[len(history) :],
+            costs=costs,
+            exit_policy=exit_policy,
+        )
+        baseline = calculate_metrics(
+            baseline_result.trades,
+            baseline_result.equity_curve,
+            risk_per_trade=1.0,
+        )
+
+        assert comparison.baseline_net == pytest.approx(baseline.net_profit)
+        assert comparison.baseline_trades == baseline.trade_count
+        assert 0 < comparison.ml_samples <= len(window) - 1
+    finally:
+        session.close()
+
+
+def test_compare_ml_value_keeps_exits_and_counts_entries(
+    monkeypatch, session_factory
+) -> None:
+    session = session_factory()
+    try:
+        returns: list[float] = []
+        for chunk in range(20):
+            direction = 1.0 if chunk % 2 == 0 else -1.0
+            returns.extend([0.002 * direction] * 4)
+        bars = _bars(80, returns)
+        signals = (
+            ["none"] * 10
+            + ["buy"]
+            + ["none"] * 5
+            + ["sell"]
+            + ["none"] * 10
+            + ["buy"]
+            + ["none"] * 5
+            + ["sell"]
+            + ["none"] * 40
+            + ["none"] * 6
+        )
+        assert len(signals) == len(bars)
+
+        def fake_predict(
+            db,
+            *,
+            symbol: str,
+            timeframe: str,
+            bars: list[dict[str, Any]],
+            model_id: int | None = None,
+        ):
+            return Prediction(
+                evaluated=True,
+                side="buy",
+                score=0.6,
+                confidence=0.2,
+                reason="fake",
+            )
+
+        monkeypatch.setattr(value_module, "predict_active", fake_predict)
+        comparison = compare_ml_value(
+            session,
+            symbol="EURUSD",
+            timeframe="M1",
+            bars=bars,
+            strategy_signals=signals,
+            evaluate_from_index=0,
+            history_bars=[],
+            min_samples=1,
+            min_accuracy=0.0,
+            require_improvement=False,
+        )
+
+        assert comparison.with_ml_trades == comparison.baseline_trades
+        assert comparison.ml_samples == 2
+        assert comparison.ml_accuracy > 0.0
     finally:
         session.close()
