@@ -150,6 +150,6 @@
 **بدون tuple/approval/تأیید:** هیچ سفارش live/دمو، restore production/offsite/encryption، commit تغییرات dirty/غيرمرتبط، و هیچ حذف gate/test انجام نمیشود.
 
 ## ۷) گیت نهایی/commit (۲۰۲۶-۱۲-۲۰ ۱۳:۳x)
-- backend: `345 passed, 1 deselected in 70.40s`، exit 0؛ ruff `All checks passed!`؛ compileall بدون output؛ checker `OK: skills, agent cards, lessons, and registry are consistent.`؛ web build `tsc --noEmit && vite build` سبز (`index-CG5k3feu.js 368.39 kB`)؛ web `22 passed (22)`؛ alembic `0023_risk_account_scope (head)`.
-- commitهای این مرحله: `docs/requirement-status-2026-12-20.md` و پلان/README/runbook با وضعیت 345/22/0023؛ commit جدا از dirty pre-existing.
+- backend: `345 passed, 1 deselected in 100.51s`، exit 0؛ ruff `All checks passed!`؛ compileall بدون output؛ checker `OK: skills, agent cards, lessons, and registry are consistent.`؛ web build `tsc --noEmit && vite build` سبز (`index-CG5k3feu.js 368.39 kB`)؛ web `22 passed (22)`؛ alembic `0023_risk_account_scope (head)`.
+- commit این مرحله: `9cd7d44` (docs/plan/README/runbook با 345/22/0023)؛ commit جدا از dirty pre-existing.
 - باقیماندهٔ غیرکمریسک: سفارش دمو با tuple/approval (live/approval صفر)، restore production/offsite/encryption (gate انسانی/ابزار)، 24h shadow/auto؛ بدون اثری برای اینها ادعای سبز نکن.
