@@ -151,7 +151,7 @@
 
 ## ۷) گیت نهایی/commit (۲۰۲۶-۱۲-۲۰ ۱۳:۳x)
 - backend: `346 passed, 1 deselected in 74.48s`، exit 0؛ ruff `All checks passed!`؛ compileall بدون output؛ checker `OK: skills, agent cards, lessons, and registry are consistent.`؛ web build `tsc --noEmit && vite build` سبز (`index-CG5k3feu.js 368.39 kB`)؛ web `22 passed (22)`؛ alembic `0024_log_retention_state (head)`.
-- commit این مرحله: `48194e2` (code/tests retention scheduler/state)؛ docs/plan commit بعدی؛ commit جدا از dirty pre-existing.
+- commit این مرحله: `48194e2` (code/tests retention scheduler/state) و `900b36f` (docs/plan/README/runbook با 346/22/0024)؛ commit جدا از dirty pre-existing.
 - باقیماندهٔ غیرکمریسک: سفارش دمو با tuple/approval (current: approval 1/orders 2 rejected/no fills/trades 0)، restore production/offsite/encryption (gate انسانی/ابزار)، 24h shadow/auto (loop b running from DB; 0 fills)؛ بدون اثری برای اینها ادعای سبز نکن.
 
 ## ۸) اجرا ۲۰۲۶-۱۲-۲۱: restore/24h shadow
