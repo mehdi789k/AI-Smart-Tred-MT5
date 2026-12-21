@@ -1,5 +1,14 @@
 # گزارش وضعیت ۲۷ نیازمندی — ۲۰۲۶-۱۲-۲۰
 
+## بهروزرسانی ۲۰۲۶-۱۲-۲۲ (docs/commit/verify و گیتهای باقیمانده)
+
+- baseline امروز: backend `360 passed, 1 deselected in 74.08s` (exit 0)؛ web `27 passed` (۵ فایل)؛ build/ruff/compile/checker سبز؛ Alembic `0025_settings_audit (head)`؛ commit code/tests `0388802` (inventory/audit APIs/UI) و docs/plan `f28adb4` (baseline/verify).
+- **۴.۱/۲۲/۲۶:** i18n key parity و صفحات/کامپوننتها ترجمه شده؛ Logs viewer decisions/execution/orders با filter/pagination/read-only و retention/purge/redaction؛ Settings inventory/audit API/UI/test. `backend/tests/test_orders_pagination.py` (۳ تست pagination/filter/auth) سبز است. هیچ purge زنده/حذف خودکار در حالت `manual` اجرا نشد.
+- **۲۱:** staging restore/validate `20261221T154230Z-bea17b93`/sha `b9e49d3b...`/۴.۰۵ MB/۳۵/۳۵ tables/کلیدها سبز و staging drop شد؛ production/offsite/encryption اجرا نشده (production restore 403، offsite/encryption فقط گزارش/طرح).
+- **۲۴:** `live_approvals=1` (id1 active)، `live_orders=2` هر دو `rejected` با `script error before send` (بدون ticket/deal)، `live_trades=0`؛ paper 3/3؛ shadow loop `shadow-24h-20261221b` در حال اجراست (cycle 3234 shadow/0 signal، 1440 cycle/60s، 0 fill/order). سفارش دمو با tuple/approval منتظر است؛ بدون tuple/approval `no_active_approval`/written=false/exit 2.
+- **DB امروز (read-only، count-only):** `live_approvals=1`، `live_orders=2`، `live_trades=0`، `paper_orders=3`، `paper_trades=3`، `decisions=3`، `strategy_execution_logs=0`، `ml_models=11`، `ml_training_runs=11`، `score_snapshots=0`، `risk_state=9`، `backtest_runs=28` (run28 XAUUSD_l/H1: ۱ ترید، net -756.88)، `worker_runs=3284`، `bars=99553`، `data_sync_state=14`؛ ۳۵ جدول.
+- **باقی/گیت:** 4.6 production/offsite/encryption با gate انسانی/ابزار/backup؛ 4.7 سفارش دمو با tuple/approval، acceptance/auto؛ 27 centralization کاتالوگ متمرکز (P2)؛ audit فعلاً settings است و صفحات دیگر کنترل خودشان دارند. هیچ live order/restore production/offsite/encryption تولیدی اجرا نشد. docs/plan/lesson/commit امروز با این تغییرات؛ dirty pre-existing جدا مانده است.
+
 ## بهروزرسانی ۲۰۲۶-۱۲-۲۱ (۴.۱ / ۲۲ / ۲۶)
 
 - baseline امروز: backend `360 passed, 1 deselected in 74.08s` (exit 0)؛ web `27 passed` (۵ فایل)؛ build/ruff/compile/checker سبز؛ Alembic `0025_settings_audit (head)`؛ commit code/tests بهروز جدا از dirty pre-existing.
@@ -22,19 +31,19 @@
 
 | کنترل | دستور | نتیجه |
 |---|---|---|
-| backend pytest | `.\\.venv\\Scripts\\python.exe -m pytest backend/tests -m "not integration" -p no:warnings` | `346 passed, 1 deselected in 74.48s`، exit 0 |
+| backend pytest | `.\\.venv\\Scripts\\python.exe -m pytest backend/tests -m "not integration" -p no:warnings` | `360 passed, 1 deselected in 74.08s`، exit 0 |
 | ruff | `.\\.venv\\Scripts\\ruff.exe check ml backend/app backend/tests backend/migrations scoring.py scoring_separation.py` | `All checks passed!`، exit 0 |
 | compile | `.\\.venv\\Scripts\\python.exe -m compileall -q backend backend/workers` | exit 0، بدون output |
-| checker | `.\\.venv\\Scripts\\python.exe scripts/check_hermes_project.py` | `skills: 8`, `agent cards: 7`, `lessons: 68`, `OK: ... consistent.`، exit 0 |
-| web test | `npm test --prefix web -- --reporter=dot` | `Test Files 3 passed (3)`, `Tests 22 passed (22)`، exit 0 |
+| checker | `.\\.venv\\Scripts\\python.exe scripts/check_hermes_project.py` | `skills: 8`, `agent cards: 7`, `lessons: 71`, `OK: ... consistent.`، exit 0 |
+| web test | `npm test --prefix web -- --reporter=dot` | `Test Files 5 passed (5)`, `Tests 27 passed (27)`، exit 0 |
 | web build | `npm run build --prefix web` | `tsc --noEmit && vite build` سبز، `index-CG5k3feu.js 368.39 kB` |
-| alembic | `.\\.venv\\Scripts\\python.exe -m alembic -c alembic.ini current` | `0024_log_retention_state (head)`، exit 0 |
+| alembic | `.\\.venv\\Scripts\\python.exe -m alembic -c alembic.ini current` | `0025_settings_audit (head)`، exit 0 |
 
-**نکته:** README/runbook با 346/22 بهروز شد؛ 216/12 و migration 0022 تاریخچه/اسناد قدیمی است. اعداد بالا از command امروز.
+**نکته:** README/runbook با 360/27/0025 بهروز شد؛ 216/12 و migration 0022 تاریخچه/اسناد قدیمی است. اعداد بالا از command امروز.
 
 **وضعیت مخزن:** تغییرات pre-existing `backend/app/services/backtest/engine.py`، `service.py`، `backend/workers/live_runtime.py`، `pyproject.toml` و `run AI Smart MT5.bat` و `backend/tests/test_backtest_exits.py`/فایلهای `qa_*` هنوز commit نشدهاند؛ commitهای این turn: `89b8e9e` (انتخاب نماد پیش از order_check)، `b820c46` (causal/feature و promotion model 11)، `768cd07` (مدل 10/9)، `d01c173` (مدل 7/8)، `a75bdac` (گیت/رد 6/4-c)، `f6a6a25` (split/features/exit/model_id)؛ `a7eca6b` (گزارش/README/runbook/پلن با 340/22/0023) و `3a5b970` (i18n) و `81f9e97` (logs retention) و `48194e2` (logs scheduler/state) commit شدهاند.
 
-**DB (read-only، count-only):** `live_approvals=0`، `live_orders=0`، `live_trades=0`، `paper_orders=3`، `paper_trades=3`، `decisions=3`، `strategy_execution_logs=0`، `ml_models=11` (۱ active: model 11 gradient/run12/version 10؛ model 2 archived؛ model 12 XRPUSD_l/H1 candidate/run13؛ ۸ candidate/cleaned)، `ml_training_runs=11`، `score_snapshots=0`، `risk_state=6`، `backtest_runs=28` (run28 XAUUSD_l/H1: ۱ ترید، net -756.88)، `worker_runs=2809`، `bars=95518`، `data_sync_state=14`؛ ۳۵ جدول.
+**DB (read-only، count-only):** `live_approvals=1`، `live_orders=2` (هر دو `rejected` با `script error before send`، بدون ticket/deal)، `live_trades=0`، `paper_orders=3`، `paper_trades=3`، `decisions=3`، `strategy_execution_logs=0`، `ml_models=11` (۱ active: model 11 gradient/run12/version 10؛ model 2 archived؛ model 12 XRPUSD_l/H1 candidate/run13؛ ۸ candidate/cleaned)، `ml_training_runs=11`، `score_snapshots=0`، `risk_state=9`، `backtest_runs=28` (run28 XAUUSD_l/H1: ۱ ترید، net -756.88)، `worker_runs=3284`، `bars=99553`، `data_sync_state=14`؛ ۳۵ جدول.
 
 **API:** `/health` 200، `/ready` 200 روی 127.0.0.1:8000.
 
@@ -61,7 +70,7 @@
 - `restore_offsite_backup` قبل از decrypt پدر مقصد را میسازد؛ بدون این، restore به مسیر staging که وجود نداشته بود 500 میداد.
 - `backend/tests/test_backup_api.py`: fixture کلید/دایرکتوری offsite؛ تست `create→list→restore staging`، `restore/offsite` در production 403، unknown 404، 401، و تستهای قدیمی. ۱۳ تست backend/archive/route سبز.
 
-**شواهد اجرا:** backend `346 passed, 1 deselected`؛ web `22 passed`؛ build/ruff/compile/checker/alembic 0024_log_retention_state سبز. اینها شمارهٔ تستها را بعد از `d3ae13d` و `78ca297` و تغییرات i18n/logs تکرار کردهاند.
+**شواهد اجرا:** backend `360 passed, 1 deselected`؛ web `27 passed`؛ build/ruff/compile/checker/alembic 0025_settings_audit سبز. اینها شمارهٔ تستها را بعد از `d3ae13d` و `78ca297` و تغییرات i18n/logs تکرار کردهاند.
 
 ### i18n fa/en — صفحات/کامپوننتها (۲۰۲۶-۱۲-۲۰ ۰۷:۴۵)
 - `web/src/i18n.tsx`: provider با `locale`/`dir`، `t` و `tx`؛ `document.documentElement.lang/dir` بر اساس زبان.
@@ -86,7 +95,7 @@
 | ۱ | اتصال MT5 با پایتون + مستندات | partial | `adapters/mt5_{client,real,fake}.py`، ADR 0001؛ `test_mt5_factory.py`/`test_mt5_real.py` سبز؛ integration real با ترمینال/حساب اجرا نشده | متوسط | P2/S | تست + read-only `account_info/terminal_info`/sync واقعی با ترمینال |
 | ۲ | لیست whitelist انتخابی کاربر | implemented | `services/whitelist.py`، `routes/symbols.py`، `test_whitelist.py`؛ UI Settings add/remove + aria-label؛ smoke تست POST/DELETE | بالا | P2/S | backend + UI test add/delete + mock (انجامشده) |
 | ۳ | دریافت نمادهای whitelist از MT5 | partial | `whitelist.add_symbol` با `symbol_info/select`؛ تست؛ بدون اتصال واقعی ترمینال | متوسط | P2/S | integration read-only با ترمینال/حساب دمو |
-| ۴ | تمام دادهٔ تایمفریمها | implemented | `services/ingest.py`، `routes/sync.py`، `test_sync_api/ingest_bounds/sync_window_recovery`؛ DB `bars=95518`، `data_sync_state=14` | بالا | P2/S | تستها + یک sync واقعی/مock کامل؛ رفع data errors جدا |
+| ۴ | تمام دادهٔ تایمفریمها | implemented | `services/ingest.py`، `routes/sync.py`، `test_sync_api/ingest_bounds/sync_window_recovery`؛ DB `bars=99553`، `data_sync_state=14` | بالا | P2/S | تستها + یک sync واقعی/مock کامل؛ رفع data errors جدا |
 | ۵ | بهروزرسانی داده در دیتابیس | implemented | `ingest._upsert_batch`/watermark، `test_ingest_upsert`؛ Alembic 0024؛ DB counts | بالا | P2/S | تست upsert/watermark + `alembic current` |
 | ۶ | پردازش داده با پایتون | implemented | `ml/features.py`، `ml/label.py`، `services/ml/decision.py`؛ `test_ml_no_leakage` سبز | بالا | P2/S | تست no-leakage + یک run نمونه |
 | ۷ | انتخاب/سفارشیسازی استراتژی برای نماد | implemented | `strategies/registry.py`، `service.py`، `symbol_settings.py`؛ `test_strategy_registry/api` + `test_symbol_settings` | بالا | P2/S | تست registry/symbol settings |
@@ -100,7 +109,7 @@
 | ۱۵ | ML از بکتستها/تریدهای تکمیلشده | implemented | `build_trade_training_set`/loadها/route/UI؛ `test_api_trains_from_closed_trades` سبز؛ ۱۲۹۶ ترید بستهٔ XRPUSD_l/M15 -> ۱۱ run/model ... با OOS/leakage/provenance؛ model 11 active؛ model 12 XRPUSD_l/H1 candidate/run13 (test 0.4783 < baseline 0.7101؛ promote نشده)؛ model 2 archived؛ model 6/7/8/10 candidates؛ model 9 cleaned؛ acceptance model 11 شد (259/0.57528958/128 kept/delta +8450.993/+30.431)؛ dataset این کلید + M5 + run28 XAU/H1 ۱ ترید کافی نبود | متوسط | P1/L | dataset کامل + label/provenance/OOS + run واقعی/acceptance (local انجام شد؛ model 11 accepted؛ model 12 candidate/retrain/full coverage باقی) |
 | ۱۶ | ML مخصوص هر نماد/TF و ذخیره | partial | `ml/registry.py`، scheduler `_active_model`؛ `test_ml_model_registry`؛ ۱۱ total: ۱ active (model 11 gradient/run12/version 10؛ 18 feature؛ 324 unique non-run15؛ test 0.4839؛ acceptance 259/0.57528958/128 kept/delta +8450.993/+30.431)؛ model 2 archived + ۹ candidate/cleaned (model 12 XRPUSD_l/H1 gradient candidate/run13، test 0.4783 < baseline 0.7101؛ promote نشده؛ model 6/7/8/10؛ model 9 cleaned؛ model 5/1/3/4)؛ run28 XAUUSD_l/H1 ۱ ترید کافی برای ML نبود؛ پوشش نماد/TF/acceptance ناقص | متوسط | P1/M | train/promote/active per symbol+TF + تست (endpoint/UI/tests سبز؛ model 11 accepted/active؛ model 12 candidate/promotion/retrain باقی) |
 | ۱۷ | امتیازدهی سفارشی استراتژی/ML | implemented | `services/scoring*.py`، routes، `test_scoring/persistence/separation`؛ `score_snapshots=0` (قابلیت/تست است) | بالا | P2/S | تست scoring + یک snapshot |
-| ۱۸ | مدیریت سرمایه/دراودان روزانه/کل/ریزش | implemented | `risk/{engine,reset}.py`، `routes/risk.py`؛ `test_risk_reset/sizing`؛ `risk_state=6`؛ live فقط با gate | بالا | P2/S | تست reset daily/total/manual/auto + live gate |
+| ۱۸ | مدیریت سرمایه/دراودان روزانه/کل/ریزش | implemented | `risk/{engine,reset}.py`، `routes/risk.py`؛ `test_risk_reset/sizing`؛ `risk_state=9`؛ live فقط با gate | بالا | P2/S | تست reset daily/total/manual/auto + live gate |
 | ۱۹ | تنظیمات جداگانهٔ هر نماد | implemented | schema `symbol_settings.py` (همهٔ فیلدها) + `Settings.tsx` (full fields/whitelist) + `test_symbol_settings` + UI test save/add/delete | بالا | P2/S | تست schema↔UI + save/delete whitelist (انجامشده) |
 | ۲۰ | ذخیرهسازی با PostgreSQL | implemented | migrations 0024، DB ۳۵ جدول، `test_backup_postgres`؛ production backup/restore جدا | بالا | P2/S | Alembic current + backup/restore staging |
 | ۲۱ | بکاپ/رستور از بخشهای مختلف | partial | `services/backup.py`، routes (production 403/staging-only)، `test_backup_api/postgres`، `test_backup_offsite`؛ AES-GCM/offsite manifests/routes؛ staging restore/validate 2026-12-20 (۳۵/۳۵ tables/sha) سبز؛ production/offsite/encryption اجرا نشده | متوسط | P0/L (prod/offsite) / P1 (staging) | staging restore validate + production gate با approval/offsite/encryption |
@@ -159,8 +168,9 @@
 **بدون tuple/approval/تأیید:** هیچ سفارش live/دمو، restore production/offsite/encryption، commit تغییرات dirty/غيرمرتبط، و هیچ حذف gate/test انجام نمیشود.
 
 ## ۷) گیت نهایی/commit (۲۰۲۶-۱۲-۲۰ ۱۳:۳x)
-- backend: `346 passed, 1 deselected in 74.48s`، exit 0؛ ruff `All checks passed!`؛ compileall بدون output؛ checker `OK: skills, agent cards, lessons, and registry are consistent.`؛ web build `tsc --noEmit && vite build` سبز (`index-CG5k3feu.js 368.39 kB`)؛ web `22 passed (22)`؛ alembic `0024_log_retention_state (head)`.
+- backend: `360 passed, 1 deselected in 74.08s`، exit 0؛ ruff `All checks passed!`؛ compileall بدون output؛ checker `OK: skills, agent cards, lessons, and registry are consistent.`؛ web build `tsc --noEmit && vite build` سبز (`index-CG5k3feu.js 368.39 kB`)؛ web `27 passed (27)`؛ alembic `0025_settings_audit (head)`.
 - commit این مرحله: `48194e2` (code/tests retention scheduler/state) و `900b36f` (docs/plan/README/runbook با 346/22/0024)؛ commit جدا از dirty pre-existing.
+- commit ۲۰۲۶-۱۲-۲۲: `0388802` (settings inventory/audit API/UI + tests) و `f28adb4` (docs/plan baseline/verify + 360/27/0025)؛ `backend/tests/test_orders_pagination.py` (۳ تست) جدا commit میشود؛ dirty pre-existing دستنخورده.
 - باقیماندهٔ غیرکمریسک: سفارش دمو با tuple/approval (current: approval 1/orders 2 rejected/no fills/trades 0)، restore production/offsite/encryption (gate انسانی/ابزار)، 24h shadow/auto (loop b running from DB; 0 fills)؛ بدون اثری برای اینها ادعای سبز نکن.
 
 ## ۸) اجرا ۲۰۲۶-۱۲-۲۱: restore/24h shadow
