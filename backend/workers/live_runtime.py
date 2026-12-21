@@ -889,17 +889,29 @@ def run_cycle(
                 }
             )
         except Exception as exc:
-            # Keep one bad strategy from blocking the cycle; the live ledger is
-            # never rolled back by a per-strategy failure after a commit.
-            report.errors += 1
-            report.details.append(
-                {
-                    "strategy_id": strategy.id,
-                    "symbol": strategy.symbol,
-                    "reason": "cycle_error",
-                    "error": f"{exc}\n{traceback.format_exc()}",
-                }
-            )
+                    # Keep one bad strategy from blocking the cycle, but a failed
+                    # statement aborts the transaction. Roll it back so the final
+                    # counts/snapshot and the next strategy start on a clean session.
+                    try:
+                        db.rollback()
+                    except Exception:
+                        pass
+                    logger.exception(
+                        "strategy_cycle_failed",
+                        extra={
+                            "strategy_id": int(strategy.id),
+                            "symbol": strategy.symbol,
+                        },
+                    )
+                    report.errors += 1
+                    report.details.append(
+                        {
+                            "strategy_id": strategy.id,
+                            "symbol": strategy.symbol,
+                            "reason": "cycle_error",
+                            "error": f"{exc}\n{traceback.format_exc()}",
+                        }
+                    )
 
     report.open_positions = _open_live_count(db)
     if report.equity is None:

@@ -58,30 +58,36 @@ exit /b 0
 
 :CHECK
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\runtime_control.ps1" -Action Check
+if "%IN_MENU%"=="1" goto MENU
 exit /b %ERRORLEVEL%
 
 :START
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\runtime_control.ps1" -Action Start
+if "%IN_MENU%"=="1" goto MENU
 exit /b %ERRORLEVEL%
 
 :START_LIVE
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\runtime_control.ps1" -Action StartLiveWorker
+if "%IN_MENU%"=="1" goto MENU
 exit /b %ERRORLEVEL%
 
 :STATUS
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\runtime_control.ps1" -Action Status
 set "RC=%ERRORLEVEL%"
 call :log "status exit %RC%"
+if "%IN_MENU%"=="1" goto MENU
 exit /b %RC%
 
 :OPEN
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\runtime_control.ps1" -Action Open
 set "RC=%ERRORLEVEL%"
 call :log "open exit %RC%"
+if "%IN_MENU%"=="1" goto MENU
 exit /b %RC%
 
 :STOP
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\runtime_control.ps1" -Action Stop
+if "%IN_MENU%"=="1" goto MENU
 exit /b %ERRORLEVEL%
 
 :INSTALL
@@ -104,9 +110,11 @@ if defined LATEST_PLAN echo Plan:    %ROOT%.hermes\plans\%LATEST_PLAN%
 if not defined LATEST_PLAN echo Plan:    none
 start "" "%ROOT%docs\runbook.md"
 call :log "guide"
+if "%IN_MENU%"=="1" goto MENU
 exit /b 0
 
 :MENU
+set "IN_MENU=1"
 echo.
 echo ============================================
 echo   AI Smart MT5 - local launcher

@@ -73,6 +73,7 @@ def list_orders(
     symbol: str | None = Query(default=None),
     status: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     *,
     db: DbSession,
 ) -> list[dict]:
@@ -81,9 +82,27 @@ def list_orders(
         statement = statement.where(PaperOrder.symbol == symbol)
     if status is not None:
         statement = statement.where(PaperOrder.status == status)
-    statement = statement.order_by(PaperOrder.created_at.desc()).limit(limit)
+    statement = statement.order_by(
+        PaperOrder.created_at.desc(), PaperOrder.id.desc()
+    ).limit(limit).offset(offset)
     orders = db.scalars(statement).all()
     return [_order_payload(order) for order in orders]
+
+
+@router.get("/orders/count")
+def count_orders(
+    user: Annotated[User, Depends(current_user)],
+    symbol: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    *,
+    db: DbSession,
+) -> int:
+    statement = select(func.count()).select_from(PaperOrder)
+    if symbol is not None:
+        statement = statement.where(PaperOrder.symbol == symbol)
+    if status is not None:
+        statement = statement.where(PaperOrder.status == status)
+    return int(db.scalar(statement) or 0)
 
 
 @router.get("/equity")

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any, Literal, cast
 
@@ -18,7 +19,13 @@ from app.schemas.backtest import (
     BacktestTradeResponse,
 )
 from app.services.backtest.costs import CostModel
-from app.services.backtest.engine import BacktestBar, BacktestResult, run_backtest
+from app.services.backtest.engine import (
+    BacktestBar,
+    BacktestResult,
+    ExitPolicy,
+    exit_policy_from_params,
+    run_backtest,
+)
 from app.services.strategies.registry import registry
 
 
@@ -128,6 +135,7 @@ def _assumptions(
     payload: BacktestCreate,
     bars: list[BacktestBar],
     result: BacktestResult,
+    exit_policy: ExitPolicy | None,
 ) -> dict[str, Any]:
     return {
         "signal_source": payload.signal_source,
@@ -137,7 +145,10 @@ def _assumptions(
             "end": payload.end_time.isoformat(),
         },
         "bar_count": len(bars),
-        "exit_policy": "next_bar_open_or_final_close",
+        "exit_policy": {
+            "engine": "next_bar_open_or_final_close",
+            "strategy": asdict(exit_policy) if exit_policy else None,
+        },
         "engine_assumptions": result.assumptions,
     }
 
@@ -155,6 +166,7 @@ def _persist(
     payload: BacktestCreate,
     bars: list[BacktestBar],
     result: BacktestResult,
+    exit_policy: ExitPolicy | None,
 ) -> BacktestRunDetail:
     net_profit, trade_count, win_rate = _metrics(result)
     run = BacktestRun(
@@ -168,7 +180,7 @@ def _persist(
         trade_count=trade_count,
         win_rate=win_rate,
         net_profit=net_profit,
-        assumptions=_assumptions(payload, bars, result),
+        assumptions=_assumptions(payload, bars, result, exit_policy),
         error=None,
     )
     db.add(run)
@@ -280,8 +292,12 @@ def create_backtest(
     bars = _bars_for(db, payload.symbol, payload.timeframe, payload.start_time, payload.end_time)
     cost_model = _cost_model(payload)
     signals = _signals(strategy, bars, payload)
-    result: BacktestResult = run_backtest(bars, signals, cost_model)
-    return _persist(db, payload, bars, result)
+    try:
+        exit_policy = exit_policy_from_params(strategy.parameters or {}, payload.timeframe)
+    except ValueError as exc:
+        raise BacktestValidationError(str(exc)) from exc
+    result: BacktestResult = run_backtest(bars, signals, cost_model, exit_policy)
+    return _persist(db, payload, bars, result, exit_policy)
 
 
 def list_runs(db: Session) -> list[BacktestRunSummary]:
