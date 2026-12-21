@@ -515,9 +515,27 @@ const apiFetch = vi.hoisted(() =>
         },
       ];
     }
-    return {};
-  }),
-);
+    if (path === "/api/settings/inventory") {
+          return [
+            {
+              id: "symbols",
+              title_key: "settings.inventory.symbols",
+              path: "/api/symbols",
+              editable: true,
+              audit: true,
+            },
+            {
+              id: "risk",
+              title_key: "settings.inventory.risk",
+              path: "/api/risk",
+              editable: true,
+              audit: false,
+            },
+          ];
+        }
+        return {};
+      }),
+    );
 
 vi.mock("./api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./api/client")>();

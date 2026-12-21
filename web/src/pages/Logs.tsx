@@ -82,6 +82,11 @@ type ExecutionFilters = {
   allowed: string;
 };
 
+type OrdersFilters = {
+  symbol: string;
+  status: string;
+};
+
 type TabId = "backtests" | "orders" | "decisions" | "execution";
 
 const TABS: Array<{ id: TabId; key: string }> = [
@@ -157,11 +162,17 @@ export default function Logs() {
     strategy_id: "",
     allowed: "",
   });
+  const [ordersFilters, setOrdersFilters] = useState<OrdersFilters>({
+    symbol: "",
+    status: "",
+  });
   const [decisionPage, setDecisionPage] = useState(0);
   const [executionPage, setExecutionPage] = useState(0);
+  const [ordersPage, setOrdersPage] = useState(0);
   const [pageSize, setPageSize] = useState(50);
   const [decisionTotal, setDecisionTotal] = useState(0);
   const [executionTotal, setExecutionTotal] = useState(0);
+  const [ordersTotal, setOrdersTotal] = useState(0);
   const [meta, setMeta] = useState<LogMeta | null>(null);
 
   useEffect(() => {
@@ -193,24 +204,39 @@ export default function Logs() {
       executionParams.set("allowed", executionFilters.allowed);
     }
 
+    const ordersParams = new URLSearchParams({
+      limit: String(pageSize),
+      offset: String(ordersPage * pageSize),
+    });
+    if (ordersFilters.symbol) {
+      ordersParams.set("symbol", ordersFilters.symbol);
+    }
+    if (ordersFilters.status) {
+      ordersParams.set("status", ordersFilters.status);
+    }
+
     Promise.all([
       apiFetch<BacktestSummary[]>("/api/backtests"),
-      apiFetch<OrderRow[]>("/api/orders?limit=50"),
+      apiFetch<OrderRow[]>(`/api/orders?${ordersParams.toString()}`),
+      apiFetch<number>(`/api/orders/count?${ordersParams.toString()}`),
       apiFetchPage<Decision[]>(`/api/logs/decisions?${decisionParams.toString()}`),
       apiFetchPage<ExecutionLog[]>(`/api/logs/execution?${executionParams.toString()}`),
       apiFetch<LogMeta>("/api/logs/meta"),
     ])
-      .then(([backtestRows, orderRows, decisionPageData, executionPageData, metaData]) => {
-        if (!alive) return;
-        setBacktests(backtestRows);
-        setOrders(orderRows);
-        setDecisions(decisionPageData.items);
-        setDecisionTotal(decisionPageData.total);
-        setExecution(executionPageData.items);
-        setExecutionTotal(executionPageData.total);
-        setMeta(metaData);
-        setError(null);
-      })
+      .then(
+        ([backtestRows, orderRows, orderCount, decisionPageData, executionPageData, metaData]) => {
+          if (!alive) return;
+          setBacktests(backtestRows);
+          setOrders(orderRows);
+          setOrdersTotal(orderCount);
+          setDecisions(decisionPageData.items);
+          setDecisionTotal(decisionPageData.total);
+          setExecution(executionPageData.items);
+          setExecutionTotal(executionPageData.total);
+          setMeta(metaData);
+          setError(null);
+        },
+      )
       .catch(() => {
         if (alive) setError(t("logs.load_error"));
       })
@@ -220,7 +246,7 @@ export default function Logs() {
     return () => {
       alive = false;
     };
-  }, [t, decisionPage, executionPage, pageSize, decisionFilters, executionFilters]);
+  }, [t, decisionPage, executionPage, ordersPage, pageSize, decisionFilters, executionFilters, ordersFilters]);
 
   const matches = (row: object) =>
     JSON.stringify(row).toLowerCase().includes(query.toLowerCase());
@@ -229,13 +255,13 @@ export default function Logs() {
     () => backtests.filter((row) => matches(row)),
     [backtests, query],
   );
-  const filteredOrders = useMemo(
-    () => orders.filter((row) => matches(row)),
-    [orders, query],
-  );
   const filteredDecisions = useMemo(
     () => decisions.filter((row) => matches(row)),
     [decisions, query],
+  );
+  const filteredOrders = useMemo(
+    () => orders.filter((row) => matches(row)),
+    [orders, query],
   );
   const filteredExecution = useMemo(
     () => execution.filter((row) => matches(row)),
@@ -442,6 +468,7 @@ export default function Logs() {
                 setPageSize(Number(event.target.value));
                 setDecisionPage(0);
                 setExecutionPage(0);
+                setOrdersPage(0);
               }}
               className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-sm"
             >
@@ -452,6 +479,43 @@ export default function Logs() {
               ))}
             </select>
           </label>
+          {activeTab === "orders" ? (
+            <>
+              <label className="flex flex-col gap-1 text-xs text-slate-400">
+                {t("logs.orders_symbol_filter")}
+                <input
+                  value={ordersFilters.symbol}
+                  onChange={(event) => {
+                    setOrdersFilters((current) => ({
+                      ...current,
+                      symbol: event.target.value,
+                    }));
+                    setOrdersPage(0);
+                  }}
+                  className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-sm"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-slate-400">
+                {t("logs.orders_status_filter")}
+                <select
+                  value={ordersFilters.status}
+                  onChange={(event) => {
+                    setOrdersFilters((current) => ({
+                      ...current,
+                      status: event.target.value,
+                    }));
+                    setOrdersPage(0);
+                  }}
+                  className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-sm"
+                >
+                  <option value="">—</option>
+                  <option value="filled">{t("logs.filled")}</option>
+                  <option value="rejected">{t("logs.rejected")}</option>
+                  <option value="pending">{t("logs.pending")}</option>
+                </select>
+              </label>
+            </>
+          ) : null}
         </div>
         {activeTab === "execution" ? (
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -584,6 +648,15 @@ export default function Logs() {
             pageSize={pageSize}
             onPrev={() => setExecutionPage((page) => Math.max(0, page - 1))}
             onNext={() => setExecutionPage((page) => page + 1)}
+          />
+        ) : null}
+        {activeTab === "orders" && ordersTotal > 0 ? (
+          <Pagination
+            page={ordersPage}
+            total={ordersTotal}
+            pageSize={pageSize}
+            onPrev={() => setOrdersPage((page) => Math.max(0, page - 1))}
+            onNext={() => setOrdersPage((page) => page + 1)}
           />
         ) : null}
       </Card>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { apiFetch } from "../api/client";
+import { apiFetch, apiFetchPage } from "../api/client";
 import { Card, EmptyState, ErrorState, Loading } from "../components/ui";
 import { useI18n } from "../i18n";
 
@@ -33,7 +33,33 @@ type SymbolSettings = {
   volume_step: number;
 };
 
+type SettingsInventoryGroup = {
+  id: string;
+  title_key: string;
+  path: string;
+  editable: boolean;
+  audit: boolean;
+};
+
+type SettingsAuditRow = {
+  id: number;
+  created_at: string;
+  action: string;
+  symbol: string;
+  actor_id: number | null;
+  actor_username: string | null;
+  changes: Record<string, unknown> | unknown[] | null;
+  detail: string | null;
+};
+
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
+
+function changesSummary(changes: SettingsAuditRow["changes"]): string {
+  if (!changes) return "—";
+  if (Array.isArray(changes)) return JSON.stringify(changes);
+  if ("values" in changes) return JSON.stringify(changes.values);
+  return JSON.stringify(changes);
+}
 
 function nullableNumber(value: string): number | null {
   return value.trim() === "" ? null : Number(value);
@@ -52,6 +78,11 @@ export default function Settings() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [inventory, setInventory] = useState<SettingsInventoryGroup[]>([]);
+  const [audit, setAudit] = useState<SettingsAuditRow[]>([]);
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState<string | null>(null);
 
   const patch = (changes: Partial<SymbolSettings>) =>
     setForm((current) => (current ? { ...current, ...changes } : current));
@@ -104,6 +135,35 @@ export default function Settings() {
     });
   }
 
+  async function refreshAudit() {
+    setAuditLoading(true);
+    setAuditError(null);
+    try {
+      const page = await apiFetchPage<SettingsAuditRow[]>("/api/settings/audit?limit=50");
+      setAudit(page.items);
+      setAuditTotal(page.total);
+    } catch {
+      setAuditError(t("settings.audit_error"));
+    } finally {
+      setAuditLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    let alive = true;
+    apiFetch<SettingsInventoryGroup[]>("/api/settings/inventory")
+      .then((rows) => {
+        if (alive) setInventory(rows);
+      })
+      .catch(() => {
+        if (alive) setAuditError(t("settings.audit_error"));
+      });
+    void refreshAudit();
+    return () => {
+      alive = false;
+    };
+  }, [t]);
+
   async function addSymbol() {
     if (!newSymbol.trim() || busy) return;
     setBusy(true);
@@ -117,6 +177,7 @@ export default function Settings() {
       setNewSymbol("");
       setMessage(t("settings.symbol_added"));
       await refreshSymbols();
+      await refreshAudit();
     } catch {
       setError(t("settings.add_error"));
     } finally {
@@ -136,6 +197,7 @@ export default function Settings() {
       if (target === symbol) setForm(null);
       setMessage(t("settings.symbol_deleted"));
       await refreshSymbols();
+      await refreshAudit();
     } catch {
       setError(t("settings.delete_error"));
     } finally {
@@ -155,6 +217,7 @@ export default function Settings() {
       );
       setForm(updated);
       setMessage(t("settings.saved"));
+      await refreshAudit();
     } catch {
       setError(t("settings.update_error"));
     } finally {
@@ -460,6 +523,73 @@ export default function Settings() {
           </div>
         ) : (
           <Loading label={t("common.loading")} />
+        )}
+      </Card>
+
+      <Card title={t("settings.inventory")}>
+        {inventory.length === 0 ? (
+          <Loading label={t("common.loading")} />
+        ) : (
+          <ul className="divide-y divide-slate-800 text-sm">
+            {inventory.map((group) => (
+              <li key={group.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>{t(group.title_key)}</span>
+                <span className="text-xs text-slate-400">{group.path}</span>
+                <span className="text-xs">
+                  {group.editable ? t("settings.editable") : t("settings.read_only")}
+                  {" · "}
+                  {group.audit ? t("settings.audit_supported") : t("settings.audit_not_supported")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <Card title={t("settings.audit")}>
+        <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+          <button
+            type="button"
+            onClick={() => void refreshAudit()}
+            disabled={auditLoading}
+            className="rounded-md border border-slate-700 px-2 py-1 disabled:opacity-40"
+          >
+            {t("settings.audit_refresh")}
+          </button>
+          <span className="text-xs text-slate-400">
+            {t("settings.audit_count", { total: auditTotal })}
+          </span>
+          {auditLoading ? <span className="text-xs text-slate-400">{t("common.loading")}</span> : null}
+        </div>
+        {auditError ? (
+          <ErrorState message={auditError} />
+        ) : audit.length === 0 ? (
+          <EmptyState title={t("settings.audit_empty")} />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-slate-400">
+                  <th className="text-start">{t("settings.audit_time")}</th>
+                  <th className="text-start">{t("settings.audit_action")}</th>
+                  <th className="text-start">{t("settings.audit_symbol")}</th>
+                  <th className="text-start">{t("settings.audit_actor")}</th>
+                  <th className="text-start">{t("settings.audit_changes")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {audit.map((row) => (
+                  <tr key={row.id} className="border-t border-slate-800 align-top">
+                    <td>{row.created_at.slice(0, 16).replace("T", " ")}</td>
+                    <td>{row.action}</td>
+                    <td>{row.symbol}</td>
+                    <td>{row.actor_username ?? "—"}</td>
+                    <td className="break-all font-mono">{changesSummary(row.changes)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
 

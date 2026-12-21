@@ -17,6 +17,7 @@ from app.schemas.symbol_settings import (
     SymbolSettingsPatch,
 )
 from app.services import symbol_settings, whitelist
+from app.services.settings_audit import record_settings_audit
 
 router = APIRouter(prefix="/api/symbols", tags=["symbols"])
 
@@ -41,11 +42,23 @@ def add_symbol(
     api: Mt5Client,
 ) -> SymbolResponse:
     try:
-        return whitelist.add_symbol(db, api, payload.symbol)
+        result = whitelist.add_symbol(db, api, payload.symbol)
     except whitelist.SymbolNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except whitelist.WhitelistValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    record_settings_audit(
+        db,
+        action="symbol_added",
+        symbol=result.mt5_symbol,
+        actor=user,
+        changes={
+            "symbol": result.mt5_symbol,
+            "display_name": result.display_name,
+            "is_whitelist": True,
+        },
+    )
+    return result
 
 
 @router.delete("/{symbol}", status_code=204)
@@ -58,6 +71,13 @@ def delete_symbol(
         whitelist.remove_symbol(db, symbol)
     except whitelist.SymbolNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    record_settings_audit(
+        db,
+        action="symbol_removed",
+        symbol=symbol,
+        actor=user,
+        changes={"symbol": symbol, "is_whitelist": False},
+    )
     return None
 
 
@@ -90,6 +110,13 @@ def update_symbol_settings(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except symbol_settings.SymbolSettingsError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    record_settings_audit(
+        db,
+        action="settings_updated",
+        symbol=symbol,
+        actor=user,
+        changes={"fields": sorted(changes), "values": changes},
+    )
     return SymbolSettingsOut(**values)
 
 
@@ -100,10 +127,18 @@ def replace_symbol_settings(
     payload: SymbolSettingsIn,
     db: DbSession,
 ) -> SymbolSettingsOut:
+    values = payload.model_dump()
     try:
-        values = symbol_settings.replace_settings(db, symbol, payload.model_dump())
+        result = symbol_settings.replace_settings(db, symbol, values)
     except symbol_settings.SymbolNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except symbol_settings.SymbolSettingsError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return SymbolSettingsOut(**values)
+    record_settings_audit(
+        db,
+        action="settings_updated",
+        symbol=symbol,
+        actor=user,
+        changes={"fields": sorted(values), "values": values},
+    )
+    return SymbolSettingsOut(**result)

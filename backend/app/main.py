@@ -19,6 +19,7 @@ from app.api.routes.ops import router as ops_router
 from app.api.routes.optimizer import router as optimizer_router
 from app.api.routes.risk import router as risk_router
 from app.api.routes.scoring import router as scoring_router
+from app.api.routes.settings import router as settings_router
 from app.api.routes.strategies import router as strategies_router
 from app.api.routes.symbols import router as symbols_router
 from app.api.routes.sync import router as sync_router
@@ -102,6 +103,7 @@ app.include_router(logs_router)
 app.include_router(dashboard_router)
 app.include_router(scoring_router)
 app.include_router(risk_router)
+app.include_router(settings_router)
 app.include_router(strategies_router)
 app.include_router(symbols_router)
 app.include_router(sync_router)

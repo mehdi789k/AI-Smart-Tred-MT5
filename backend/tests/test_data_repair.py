@@ -30,6 +30,8 @@ def _utc(*args: int) -> datetime:
 
 
 def _naive(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value
     return value.astimezone(UTC).replace(tzinfo=None)
 
 

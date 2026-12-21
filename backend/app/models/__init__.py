@@ -18,6 +18,7 @@ from app.models.paper import PaperOrder, PaperTrade
 from app.models.reconciliation import KillSwitchState, OrderReconciliation
 from app.models.risk import RiskEvent, RiskState
 from app.models.scoring import ScoreSnapshot, ScoreWeightChange
+from app.models.settings_audit import SettingsAudit
 from app.models.strategy import Strategy, StrategyVersion
 from app.models.symbol import Symbol, SymbolSettings
 from app.models.worker import WorkerLock
@@ -41,8 +42,9 @@ __all__ = [
     "Decision",
     "LogRetentionState",
     "ScoreSnapshot",
-    "ScoreWeightChange",
-    "MlModel",
+        "ScoreWeightChange",
+        "SettingsAudit",
+        "MlModel",
     "MlWorkerRun",
     "MlWorkerLock",
     "RiskState",

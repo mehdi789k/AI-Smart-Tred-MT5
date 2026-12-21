@@ -17,4 +17,8 @@ describe("i18n catalog", () => {
     expect([...keys].filter((key) => !(key in fa))).toEqual([]);
     expect([...keys].filter((key) => !(key in en))).toEqual([]);
   });
+
+  it("keeps the fa/en catalogs aligned", () => {
+    expect(Object.keys(fa).sort()).toEqual(Object.keys(en).sort());
+  });
 });
