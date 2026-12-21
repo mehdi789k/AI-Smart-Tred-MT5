@@ -109,8 +109,8 @@
 ## ۴) register شکافها (خلاصه)
 
 **P0 / human-gated**
-- `۲۴` live/auto: بدون tuple/approval/terminal/owner/limits اجرا نمیشود؛ `live_approvals=0`؛ preflight بدون approval `no_active_approval`/`written=false`. نیاز: gate read-only، shadow، یک سفارش دمو با tuple کامل، close/flat/reconcile، acceptance.
-- `۲۱` production restore/offsite/encryption: API production restore 403؛ staging-only؛ staging restore/validate 2026-12-20 (۳۵/۳۵ tables/sha) سبز. 4-c: offsite/encryption در دامنهٔ گزارش/طرح؛ نیاز: ابزار/تصمیم offsite/encryption، تأیید انسانی، backup؛ هیچ اجرا نشده.
+- `۲۴` live/auto: بدون tuple/approval/terminal/owner/limits اجرا نمیشود؛ `live_approvals=1` (id1 active، demo account 91570948)؛ `live_orders=2` هر دو `rejected` با `reject_reason=script error before send` و بدون ticket/deal (no send)؛ `live_trades=0`؛ paper 3/3. preflight بدون approval `no_active_approval`/`written=false`. نیاز: gate read-only، shadow، یک سفارش دمو با tuple کامل، close/flat/reconcile، acceptance. 2026-12-21 shadow loop با lock `shadow-24h-20261221`/1440 cycle/60s شروع شد، ولی data coverage XAUUSD_l H1 (first=2026-12-21T01:00Z, last=15:00Z؛ DB تا 12-18T22:30) باعث `sync_failed`/`no_signal` شد؛ 0 fill/order؛ full 24h/acceptance HOLD.
+- `۲۱` production restore/offsite/encryption: API production restore 403؛ staging-only؛ 2026-12-21 staging restore/validate `20261221T154230Z-bea17b93`/sha `b9e49d3b...`/۴.۰۵ MB/۳۵/۳۵ tables و key counts سبز، staging بعداً drop شد؛ production/offsite/encryption اجرا نشده. 4-c: offsite/encryption در دامنهٔ گزارش/طرح؛ نیاز: ابزار/تصمیم offsite/encryption، تأیید انسانی، backup؛ هیچ اجرا نشده.
 - `۰۸` اجرای کد آزاد: فعلاً غیرفعال/ایزوله نیست؛ فعالکردن نیازمند runner جدا، limits، approval، checksum، rollback. (gap امنیتی، نه کار روزمره.)
 
 **P1**
@@ -152,4 +152,9 @@
 ## ۷) گیت نهایی/commit (۲۰۲۶-۱۲-۲۰ ۱۳:۳x)
 - backend: `345 passed, 1 deselected in 100.51s`، exit 0؛ ruff `All checks passed!`؛ compileall بدون output؛ checker `OK: skills, agent cards, lessons, and registry are consistent.`؛ web build `tsc --noEmit && vite build` سبز (`index-CG5k3feu.js 368.39 kB`)؛ web `22 passed (22)`؛ alembic `0023_risk_account_scope (head)`.
 - commit این مرحله: `9cd7d44` (docs/plan/README/runbook با 345/22/0023)؛ commit جدا از dirty pre-existing.
-- باقیماندهٔ غیرکمریسک: سفارش دمو با tuple/approval (live/approval صفر)، restore production/offsite/encryption (gate انسانی/ابزار)، 24h shadow/auto؛ بدون اثری برای اینها ادعای سبز نکن.
+- باقیماندهٔ غیرکمریسک: سفارش دمو با tuple/approval (current: approval 1/orders 2 rejected/no fills/trades 0)، restore production/offsite/encryption (gate انسانی/ابزار)، 24h shadow/auto (loop running but data gap؛ 0 fills)؛ بدون اثری برای اینها ادعای سبز نکن.
+
+## ۸) اجرا ۲۰۲۶-۱۲-۲۱: restore/24h shadow
+- **restore:** `scripts/manual_backup_restore_check.py --staging-db ai_smart_trading_restore_20261221` exit 0؛ backup `20261221T154230Z-bea17b93`، sha256 `b9e49d3babe0707c7dd0c48ea8498a17dd623338a5f42dc87bf6c00396d0f93e`، ۴.۰۵ MB، ۳۵ table؛ source/staging ۳۵/۳۵ و کلیدها برابر (bars 95,518، paper 3/3، decisions 3، worker_runs 3,139)؛ staging drop شد؛ production/offsite/encryption دستنخورده.
+- **shadow:** terminal64 start شد؛ paper runtime را برای قفل بین paper/live متوقف کرد؛ loop `shadow-24h-20261221` با `--sync --shadow --interval 60 --max-cycles 1440 --max-errors 0` در background started (pid/session `proc_8b97b6a7b728`، 19:15). cycle 3204/3205 `shadow`/equity 1046.17/0 signals/0 filled/0 errors؛ ولی `data coverage failed for XAUUSD_l H1: first=2026-12-21T01:00Z, last=15:00Z` و DB bars تا 2026-12-18T22:30؛ loop خطای data را میپذیرد و 1440 cycle ادامه میدهد. `live_orders`/trades/positions بدون تغییر (2 rejected/no send، 0 trade)؛ no live fill.
+- **ناتیفای:** full 24h shadow/acceptance با data gap HOLD؛ برای 24h معتبر باید terminal history/data coverage XAUUSD_l H1 از 12-18T23:00Z تا فعلی پر شود (یا دامنهٔ داده تأیید شود)؛ سپس loop restart/acceptance. paper runtime paused برای shadow mutex؛ پس از پایان/تصمیم restart شود. backup/restore و shadow اجرا شدهاند، اما production/offsite/encryption و live send/e acceptance انجام نشده.
