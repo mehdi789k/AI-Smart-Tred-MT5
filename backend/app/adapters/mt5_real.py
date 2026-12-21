@@ -13,6 +13,7 @@ from app.adapters.mt5_client import (
     Rate,
     SymbolInfo,
     TerminalInfo,
+    Tick,
 )
 from app.core.config import get_settings
 
@@ -204,6 +205,27 @@ class MT5Real:
                     close=float(row[4]),
                     tick_volume=int(row[5]),
                     real_volume=int(row[6]) if len(row) > 6 else 0,
+                )
+            )
+        return result
+
+    def copy_ticks_range(
+        self, symbol: str, start: datetime, end: datetime
+    ) -> list[Tick]:
+        if not self._initialized or start > end:
+            return []
+        ticks = mt5.copy_ticks_range(symbol, start, end, mt5.COPY_TICKS_INFO)
+        if ticks is None or len(ticks) == 0:
+            return []
+        result: list[Tick] = []
+        for tick in ticks:
+            result.append(
+                Tick(
+                    time=datetime.fromtimestamp(int(tick[0])),
+                    bid=float(tick[1] or 0.0),
+                    ask=float(tick[2] or 0.0),
+                    last=float(tick[3] or 0.0),
+                    volume=int(tick[4] or 0),
                 )
             )
         return result

@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 from uuid import uuid4
 
-from app.adapters.mt5_client import Rate
+from app.adapters.mt5_client import Rate, Tick
 from app.core.config import get_settings
 from app.core.db import SessionLocal
 from app.core.logging import configure_logging
@@ -34,8 +34,9 @@ from app.models import (
     Symbol,
     WorkerRun,
 )
+from app.models.bar import DataSyncState
 from app.services.backtest.engine import BacktestBar
-from app.services.ingest import ingest_bars
+from app.services.data_repair import ensure_market_data, repair_gaps, window_start_for
 from app.services.logs_retention import maybe_prune_logs
 from app.services.risk.reset import auto_reset_daily
 from app.services.strategies.registry import registry
@@ -71,6 +72,10 @@ class RateSource(Protocol):
         start: datetime,
         end: datetime,
     ) -> list[Rate]: ...
+
+    def copy_ticks_range(
+        self, symbol: str, start: datetime, end: datetime
+    ) -> list[Tick]: ...
 
 
 @dataclass
@@ -153,6 +158,12 @@ def _bars_through(
     return list(reversed(selected))[-limit:]
 
 
+def _as_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
 def _sync_strategy(
     db,
     api: RateSource,
@@ -161,23 +172,37 @@ def _sync_strategy(
     now: datetime,
     offset_seconds: int,
 ) -> str | None:
-    """Fetch a recent history window through now (optional sync)."""
-    period = _period(strategy.timeframe)
-    days = 30 if period >= 86400 else 1
-    start = _aware(now) - timedelta(days=days)
-    end = _aware(now)
-    try:
-        result = ingest_bars(
-            db,
-            api,
-            strategy.symbol,
-            strategy.timeframe,
-            start,
-            end,
-            offset_seconds,
+    """Refresh the strategy timeframe, rebuilding multi-bar gaps from ticks."""
+    symbol_row = db.scalar(
+        select(Symbol).where(func.lower(Symbol.mt5_symbol) == strategy.symbol.lower())
+    )
+    if symbol_row is None:
+        return f"symbol not found: {strategy.symbol!r}"
+    state = db.scalar(
+        select(DataSyncState).where(
+            DataSyncState.symbol_id == symbol_row.id,
+            DataSyncState.timeframe == strategy.timeframe,
         )
-    except Exception as exc:
-        return str(exc)
+    )
+    period = timedelta(seconds=_period(strategy.timeframe))
+    max_lookback = 30 if period >= timedelta(days=1) else 7
+    start, error = window_start_for(
+        _as_utc(state.last_utc if state is not None else None),
+        period,
+        _aware(now),
+        max_lookback_days=max_lookback,
+    )
+    if error is not None or start is None:
+        return error or "unable to build a repair window"
+    result = repair_gaps(
+        db,
+        api,
+        strategy.symbol,
+        strategy.timeframe,
+        offset_seconds,
+        start,
+        _aware(now),
+    )
     if result.status != "ok":
         return result.error or result.status
     return None
@@ -257,6 +282,9 @@ def run_cycle(
     )
     report.strategies = len(strategies)
     if not strategies:
+        report.details.extend(
+            _maintenance_details(db, api, now=now, offset_seconds=offset_seconds)
+        )
         report.status = "no_strategies"
         return report
 
@@ -502,6 +530,10 @@ def run_cycle(
                 }
             )
 
+    report.details.extend(
+        _maintenance_details(db, api, now=now, offset_seconds=offset_seconds)
+    )
+
     if report.filled or report.rejected:
         report.status = "ok"
     elif report.skipped or report.errors:
@@ -509,6 +541,43 @@ def run_cycle(
     else:
         report.status = "ok"
     return report
+
+
+def _maintenance_details(
+    db,
+    api: RateSource | None,
+    *,
+    now: datetime,
+    offset_seconds: int,
+    lookback_days: int = 7,
+) -> list[dict[str, Any]]:
+    """Refresh tracked symbols/TFs that are stale or erroring (fail-soft)."""
+    if api is None or not hasattr(api, "copy_ticks_range"):
+        return []
+    try:
+        items = ensure_market_data(
+            db,
+            api,
+            now=now,
+            offset_seconds=offset_seconds,
+            lookback_days=lookback_days,
+        )
+    except Exception:
+        logger.exception("market data maintenance failed")
+        return [{"phase": "market_data", "reason": "maintenance_error"}]
+    details = []
+    for item in items:
+        if item.status != "ok":
+            details.append(
+                {
+                    "phase": "market_data",
+                    "symbol": item.symbol,
+                    "timeframe": item.timeframe,
+                    "reason": "sync_failed",
+                    "error": item.error,
+                }
+            )
+    return details
 
 
 def run_once(

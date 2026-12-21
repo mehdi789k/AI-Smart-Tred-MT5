@@ -200,6 +200,24 @@ def _get_state(db: Session, symbol_id: int, timeframe: str) -> DataSyncState:
     return state
 
 
+def upsert_rates(
+    db: Session,
+    symbol_id: int,
+    timeframe: str,
+    rates: Sequence[Rate],
+) -> None:
+    """Insert/update bars idempotently (shared by ingest and gap repair)."""
+    _upsert_bars_for_timeframe(db, symbol_id, timeframe, rates)
+
+
+def get_symbol(db: Session, symbol: str) -> Symbol | None:
+    return _find_symbol(db, symbol)
+
+
+def get_sync_state(db: Session, symbol_id: int, timeframe: str) -> DataSyncState:
+    return _get_state(db, symbol_id, timeframe)
+
+
 def _upsert_batch(
     db: Session,
     symbol_id: int,

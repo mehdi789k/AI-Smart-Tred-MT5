@@ -129,7 +129,7 @@ function Start-Worker {
         return $false
     }
     Start-RecordedProcess -Name 'Worker' -FilePath $VenvPython `
-        -Arguments '-m','workers.runtime','--interval','60' `
+        -Arguments '-m','workers.runtime','--interval','60','--sync' `
         -WorkingDirectory (Join-Path $Root 'backend') -StdOut 'worker.out' -StdErr 'worker.err'
     $deadline = (Get-Date).AddSeconds(8)
     while ((Get-Date) -lt $deadline) {

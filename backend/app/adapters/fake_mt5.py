@@ -9,6 +9,7 @@ from app.adapters.mt5_client import (
     Rate,
     SymbolInfo,
     TerminalInfo,
+    Tick,
 )
 
 
@@ -215,6 +216,11 @@ class FakeMT5:
             (rate for rate in rates if start <= rate.time <= end),
             key=lambda rate: rate.time,
         )
+
+    def copy_ticks_range(
+        self, symbol: str, start: datetime, end: datetime
+    ) -> list[Tick]:
+        return []
 
     def orders_get(self, symbol: str | None = None) -> list[OrderInfo]:
         return [order for order in self._orders if symbol is None or order.symbol == symbol]

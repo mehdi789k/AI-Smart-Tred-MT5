@@ -59,6 +59,17 @@ class Rate:
 
 
 @dataclass(frozen=True)
+class Tick:
+    """One market tick; ``time`` is the naive broker/server clock."""
+
+    time: datetime
+    bid: float
+    ask: float
+    last: float
+    volume: int
+
+
+@dataclass(frozen=True)
 class OrderInfo:
     ticket: int
     symbol: str
@@ -124,6 +135,11 @@ class MT5Client(Protocol):
     def copy_rates_range(
         self, symbol: str, timeframe: str, start: datetime, end: datetime
     ) -> list[Rate]:
+        ...
+
+    def copy_ticks_range(
+        self, symbol: str, start: datetime, end: datetime
+    ) -> list[Tick]:
         ...
 
     def orders_get(self, symbol: str | None = None) -> list[OrderInfo]:
