@@ -2,7 +2,7 @@
 
 پلتفرمی برای جمعآوری دادهٔ انتخابی کاربر از MetaTrader 5، بکتست/بهینهسازی/یادگیری ماشین، امتیازدهی، مدیریت سرمایه و (در آینده) اجرای paper/live با کنترل ریسک و گیتهای تأیید.
 
-**وضعیت فعلی:** بنیان + paper runtime worker (T3.5) + Windows launcher (T6) + بکاپ/restore PostgreSQL staging (T4.1) + پایش/ops (T4.2) + i18n/logs/backup/ML acceptance 1-A (logs scheduler/last_purged_at هم فعال بهعنوان manual/auto). اجرای زنده سفارش وجود ندارد؛ پیش‌فرض paper-only. Backend: 346 passed؛ Frontend: 22 passed (2026-12-21)؛ T5.1 partial/blocked by credentials (مرورگر احراز هویت‌شده/full reload/فرم/login-logout با vault login) و T5.2 با مستندسازی همین محدودیت؛ برای block وضعیت/آخرین sync/پوزیشن/بکاپ/alerts در `docs/runbook.md` ببین. live trading و restore production فعال نیست.
+**وضعیت فعلی:** بنیان + paper runtime worker (T3.5) + Windows launcher (T6) + بکاپ/restore PostgreSQL staging (T4.1) + پایش/ops (T4.2) + i18n/logs/backup/ML acceptance 1-A (logs scheduler/last_purged_at هم فعال بهعنوان manual/auto) + inventory/حسابرسی تنظیمات و viewer جامع لاگ (decisions/execution/orders، filter/pagination/read-only، redaction). اجرای زنده سفارش وجود ندارد؛ پیش‌فرض paper-only. Backend: 360 passed؛ Frontend: 27 passed (2026-12-21)؛ Alembic head `0025_settings_audit`؛ T5.1 partial/blocked by credentials (مرورگر احراز هویت‌شده/full reload/فرم/login-logout با vault login) و T5.2 با مستندسازی همین محدودیت؛ برای block وضعیت/آخرین sync/پوزیشن/بکاپ/alerts در `docs/runbook.md` ببین. live trading و restore production فعال نیست.
 
 ## شروع سریع (مقطع P0)
 
