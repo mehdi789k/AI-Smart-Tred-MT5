@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.api.routes.auth import current_user
 from app.core.config import get_settings
 from app.core.db import get_db
-from app.models import Decision, StrategyExecutionLog, User
+from app.models import Decision, LogRetentionState, StrategyExecutionLog, User
 
 router = APIRouter(prefix="/api", tags=["logs"])
 DbSession = Annotated[Session, Depends(get_db)]
@@ -151,6 +151,10 @@ def logs_metadata(
         )
         or 0
     )
+    retention_state = db.scalar(
+        select(LogRetentionState).where(LogRetentionState.id == 1)
+    )
+    last_purged_at = retention_state.last_purged_at if retention_state is not None else None
     return {
         "retention": {
             "days": settings.log_retention_days,
@@ -158,8 +162,26 @@ def logs_metadata(
             "max_rows_per_table": settings.log_max_rows,
             "purge_enabled": settings.log_purge_enabled,
             "purge_mode": settings.log_purge_mode,
-            "last_purged_at": None,
-            "note": "policy enabled; purge runs only via explicit maintenance/CLI",
+            "purge_interval_minutes": settings.log_purge_interval_minutes,
+            "last_purged_at": (
+                last_purged_at.isoformat() if last_purged_at is not None else None
+            ),
+            "last_run_at": (
+                retention_state.last_run_at.isoformat()
+                if retention_state is not None and retention_state.last_run_at is not None
+                else None
+            ),
+            "last_decisions_deleted": (
+                retention_state.last_decisions_deleted
+                if retention_state is not None
+                else None
+            ),
+            "last_execution_deleted": (
+                retention_state.last_execution_deleted
+                if retention_state is not None
+                else None
+            ),
+            "note": "policy enabled; purge runs only via explicit maintenance/CLI or auto worker",
         },
         "redaction": {
             "fields": ["ml_reason", "reason"],

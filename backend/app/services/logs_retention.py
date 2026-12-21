@@ -14,7 +14,8 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.models import Decision, StrategyExecutionLog
+from app.core.config import get_settings
+from app.models import Decision, LogRetentionState, StrategyExecutionLog
 
 DEFAULT_LOG_RETENTION_DAYS = 30
 DEFAULT_LOG_MAX_ROWS = 200_000
@@ -34,6 +35,69 @@ class LogPruneResult:
 def _as_naive_utc(value: datetime, dialect: str) -> datetime:
     # SQLite stores DateTime(timezone=True) without offset; Postgres/others keep it.
     return value.replace(tzinfo=None) if dialect == "sqlite" else value
+
+
+def _naive_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is not None:
+        value = value.astimezone(UTC).replace(tzinfo=None)
+    return value.replace(tzinfo=None)
+
+
+def _log_retention_state(db: Session) -> LogRetentionState | None:
+    return db.scalar(select(LogRetentionState).where(LogRetentionState.id == 1))
+
+
+def _record_log_prune(
+    db: Session,
+    result: LogPruneResult,
+    *,
+    now: datetime,
+    retention_days: int,
+    max_rows: int,
+) -> None:
+    state = _log_retention_state(db)
+    if state is None:
+        state = LogRetentionState(id=1)
+        db.add(state)
+    state.last_run_at = now
+    state.last_purged_at = now
+    state.last_retention_days = retention_days
+    state.last_max_rows = max_rows
+    state.last_decisions_deleted = result.decisions_deleted
+    state.last_execution_deleted = result.execution_deleted
+
+
+def maybe_prune_logs(
+    db: Session,
+    *,
+    retention_days: int | None = None,
+    max_rows: int | None = None,
+    now: datetime | None = None,
+) -> LogPruneResult | None:
+    """Run retention when the policy is active and the interval elapsed.
+
+    Manual mode never purges automatically; the CLI/API remains the explicit
+    caller. Auto mode is intended for the paper/live worker loop.
+    """
+    settings = get_settings()
+    if not settings.log_purge_enabled or settings.log_purge_mode == "manual":
+        return None
+    current = _naive_utc(now or datetime.now(UTC))
+    state = _log_retention_state(db)
+    last = _naive_utc(state.last_purged_at) if state is not None else None
+    if last is not None and current is not None and current - last < timedelta(
+        minutes=settings.log_purge_interval_minutes
+    ):
+        return None
+    return prune_logs(
+        db,
+        retention_days=retention_days or settings.log_retention_days,
+        max_rows=max_rows or settings.log_max_rows,
+        commit=True,
+        now=now,
+    )
 
 
 def _delete_before(
@@ -101,13 +165,7 @@ def prune_logs(
     )
     decisions_deleted += decisions_trimmed
     execution_deleted += execution_trimmed
-
-    if dry_run:
-        db.rollback()
-    elif commit:
-        db.commit()
-
-    return LogPruneResult(
+    result = LogPruneResult(
         cutoff=cutoff,
         max_rows_per_table=max_rows,
         decisions_deleted=decisions_deleted,
@@ -115,3 +173,17 @@ def prune_logs(
         decisions_remaining=decisions_remaining,
         execution_remaining=execution_remaining,
     )
+
+    if dry_run:
+        db.rollback()
+    elif commit:
+        _record_log_prune(
+            db,
+            result,
+            now=current,
+            retention_days=retention_days,
+            max_rows=max_rows,
+        )
+        db.commit()
+
+    return result

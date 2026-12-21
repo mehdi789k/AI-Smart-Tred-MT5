@@ -3,11 +3,13 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from app.core.config import Settings
 from app.core.db import get_db
 from app.main import app
-from app.models import Base, Decision, Strategy, StrategyExecutionLog
+from app.models import Base, Decision, LogRetentionState, Strategy, StrategyExecutionLog
+from app.services import logs_retention
 from app.services.auth import create_user
-from app.services.logs_retention import prune_logs
+from app.services.logs_retention import maybe_prune_logs, prune_logs
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
@@ -290,6 +292,80 @@ def test_logs_redact_credentials(client: TestClient) -> None:
     assert "hunter2" not in denied["reason"]
 
 
+def test_maybe_prune_logs_manual_skip_and_auto_prune(monkeypatch) -> None:
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    Base.metadata.create_all(engine)
+    db = TestingSessionLocal()
+    try:
+        strategy = Strategy(
+            name="auto-prune",
+            type="builtin",
+            symbol="EURUSD",
+            timeframe="M1",
+            parameters={},
+        )
+        db.add(strategy)
+        db.commit()
+        db.refresh(strategy)
+        old = datetime(2026, 1, 1, tzinfo=UTC)
+        db.add(
+            Decision(
+                strategy_id=strategy.id,
+                symbol="EURUSD",
+                timeframe="M1",
+                bar_time=old,
+                strategy_side="buy",
+                ml_reason="old",
+                created_at=old,
+            )
+        )
+        db.commit()
+
+        manual = Settings(
+            log_purge_enabled=True,
+            log_purge_mode="manual",
+            log_retention_days=30,
+            log_max_rows=2,
+        )
+        monkeypatch.setattr(logs_retention, "get_settings", lambda: manual)
+        assert maybe_prune_logs(db, now=datetime(2026, 12, 20, 12, tzinfo=UTC)) is None
+        assert db.scalar(select(func.count()).select_from(Decision)) == 1
+        assert (
+            db.scalar(select(LogRetentionState).where(LogRetentionState.id == 1))
+            is None
+        )
+
+        auto = Settings(
+            log_purge_enabled=True,
+            log_purge_mode="auto",
+            log_purge_interval_minutes=0,
+            log_retention_days=30,
+            log_max_rows=2,
+        )
+        monkeypatch.setattr(logs_retention, "get_settings", lambda: auto)
+        pruned = maybe_prune_logs(db, now=datetime(2026, 12, 20, 12, tzinfo=UTC))
+        assert pruned is not None
+        assert pruned.decisions_deleted == 1
+        assert db.scalar(select(func.count()).select_from(Decision)) == 0
+        state = db.scalar(select(LogRetentionState).where(LogRetentionState.id == 1))
+        assert state is not None and state.last_purged_at is not None
+
+        auto.log_purge_interval_minutes = 60
+        assert maybe_prune_logs(
+            db,
+            now=datetime(2026, 12, 20, 12, 5, tzinfo=UTC),
+        ) is None
+    finally:
+        db.close()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
 def test_logs_purge_dry_run_and_commit() -> None:
     engine = create_engine(
         "sqlite://",
@@ -409,6 +485,7 @@ def test_logs_purge_dry_run_and_commit() -> None:
         assert dry.execution_deleted == 2
         assert db.scalar(select(func.count()).select_from(Decision)) == 5
         assert db.scalar(select(func.count()).select_from(StrategyExecutionLog)) == 4
+        assert db.scalar(select(LogRetentionState).where(LogRetentionState.id == 1)) is None
 
         committed = prune_logs(
             db,
@@ -420,6 +497,13 @@ def test_logs_purge_dry_run_and_commit() -> None:
         assert committed.execution_deleted == 2
         assert db.scalar(select(func.count()).select_from(Decision)) == 2
         assert db.scalar(select(func.count()).select_from(StrategyExecutionLog)) == 2
+        retention_state = db.scalar(
+            select(LogRetentionState).where(LogRetentionState.id == 1)
+        )
+        assert retention_state is not None
+        assert retention_state.last_purged_at is not None
+        assert retention_state.last_decisions_deleted == 3
+        assert retention_state.last_execution_deleted == 2
     finally:
         db.close()
         Base.metadata.drop_all(engine)

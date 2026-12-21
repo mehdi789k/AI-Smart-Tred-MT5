@@ -36,6 +36,7 @@ from app.models import (
 )
 from app.services.backtest.engine import BacktestBar
 from app.services.ingest import ingest_bars
+from app.services.logs_retention import maybe_prune_logs
 from app.services.risk.reset import auto_reset_daily
 from app.services.strategies.registry import registry
 from app.services.worker_lock import acquire_lock, release_lock
@@ -235,6 +236,21 @@ def run_cycle(
         report.status = "paused"
         report.details.append({"reason": "kill_switch_active"})
         return report
+
+    try:
+        pruned = maybe_prune_logs(db, now=now)
+        if pruned is not None:
+            report.details.append(
+                {
+                    "log_prune": {
+                        "decisions_deleted": pruned.decisions_deleted,
+                        "execution_deleted": pruned.execution_deleted,
+                    }
+                }
+            )
+    except Exception:
+        logger.exception("log retention maintenance failed")
+        report.details.append({"log_prune_error": "maintenance failed"})
 
     strategies = list(
         db.scalars(select(Strategy).where(Strategy.enabled.is_(True)).order_by(Strategy.id))

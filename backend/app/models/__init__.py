@@ -12,6 +12,7 @@ from app.models.live_approval import (
     LiveOrderAttempt,
 )
 from app.models.live_execution import LiveOrder, LiveTrade
+from app.models.log_retention import LogRetentionState
 from app.models.ml import MlModel, MlTrainingRun, MlWorkerLock, MlWorkerRun
 from app.models.paper import PaperOrder, PaperTrade
 from app.models.reconciliation import KillSwitchState, OrderReconciliation
@@ -38,6 +39,7 @@ __all__ = [
     "SymbolSettings",
     "MlTrainingRun",
     "Decision",
+    "LogRetentionState",
     "ScoreSnapshot",
     "ScoreWeightChange",
     "MlModel",

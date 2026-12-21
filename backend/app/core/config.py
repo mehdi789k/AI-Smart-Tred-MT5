@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     log_max_rows: int = 200_000
     log_purge_enabled: bool = True
     log_purge_mode: str = "manual"
+    log_purge_interval_minutes: int = 60
     backup_dir: Path = PROJECT_ROOT / "backups"
     backup_offsite_dir: Path = PROJECT_ROOT / "backups" / "offsite"
     backup_retention_days: int = 14
