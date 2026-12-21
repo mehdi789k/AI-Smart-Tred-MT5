@@ -4,9 +4,12 @@ export type Locale = "fa" | "en";
 
 const LANG_KEY = "ui_language";
 
-const fa: Record<string, string> = {
+export const fa: Record<string, string> = {
   "app.name": "AI Smart Trade",
   "nav.overview": "نمای کلی",
+  "nav.trade": "معامله",
+  "nav.research": "پژوهش",
+  "nav.ops": "ساختار",
   "nav.strategies": "استراتژیها",
   "nav.optimization": "بهینه‌سازی",
   "nav.models": "مدل‌ها",
@@ -18,6 +21,7 @@ const fa: Record<string, string> = {
   "nav.scoring": "امتیاز",
   "nav.settings": "تنظیمات",
   "layout.menu": "منوی",
+  "layout.close_menu": "بستن منو",
   "layout.logout": "خروج",
   "login.title": "ورود",
   "login.subtitle": "پنل کاغذی؛ بدون راز در فرانت.",
@@ -31,6 +35,7 @@ const fa: Record<string, string> = {
   "overview.symbol": "نماد",
   "overview.all": "همه",
   "overview.date": "تاریخ",
+  "overview.timeframe": "تایم‌فریم",
   "overview.refresh": "به‌روزرسانی",
   "overview.day_start": "ارزش پایه روز",
   "overview.daily_peak": "سقف روز",
@@ -49,6 +54,12 @@ const fa: Record<string, string> = {
   "overview.candle_chart": "نمودار کندل",
   "overview.equity_curve": "منحنی سود/زیان",
   "overview.last_update": "آخرین به‌روزرسانی",
+  "overview.paper_note": "ارزش‌ها از اجرای کاغذی (paper) هستند و نه حساب متصل بروکر؛ وضعیت broker و سفارش‌های live در صفحهٔ داشبورد زنده دیده می‌شود.",
+  "overview.state_day": "روز ریسک",
+  "overview.closed_pnl_all": "سود بسته‌شده (کل)",
+  "overview.data_health": "سلامت داده و عملیات",
+  "overview.rows_total": "ردیف داده",
+  "overview.stale_rows": "ردیف‌های قدیمی",
   "overview.status": "وضعیت",
   "overview.unknown_error": "خطای نامشخص",
   "settings.title": "تنظیمات",
@@ -170,9 +181,12 @@ const fa: Record<string, string> = {
   "common.success": "موفق",
 };
 
-const en: Record<string, string> = {
+export const en: Record<string, string> = {
   "app.name": "AI Smart Trade",
   "nav.overview": "Overview",
+  "nav.trade": "Trading",
+  "nav.research": "Research",
+  "nav.ops": "Ops",
   "nav.strategies": "Strategies",
   "nav.optimization": "Optimization",
   "nav.models": "Models",
@@ -184,6 +198,7 @@ const en: Record<string, string> = {
   "nav.scoring": "Scoring",
   "nav.settings": "Settings",
   "layout.menu": "Menu",
+  "layout.close_menu": "Close menu",
   "layout.logout": "Log out",
   "login.title": "Sign in",
   "login.subtitle": "Sandbox panel; no secrets in the frontend.",
@@ -197,6 +212,7 @@ const en: Record<string, string> = {
   "overview.symbol": "Symbol",
   "overview.all": "All",
   "overview.date": "Date",
+  "overview.timeframe": "Timeframe",
   "overview.refresh": "Refresh",
   "overview.day_start": "Day start value",
   "overview.daily_peak": "Daily peak",
@@ -215,6 +231,12 @@ const en: Record<string, string> = {
   "overview.candle_chart": "Candlestick chart",
   "overview.equity_curve": "Equity curve",
   "overview.last_update": "Last update",
+  "overview.paper_note": "Values come from the paper simulation, not a connected broker account; see the live dashboard for broker/state and live orders.",
+  "overview.state_day": "Risk day",
+  "overview.closed_pnl_all": "Closed PnL (all)",
+  "overview.data_health": "Data health",
+  "overview.rows_total": "Data rows",
+  "overview.stale_rows": "Stale rows",
   "overview.status": "Status",
   "overview.unknown_error": "Unknown error",
   "settings.title": "Settings",

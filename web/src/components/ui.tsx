@@ -20,6 +20,51 @@ export function Card({
   );
 }
 
+const POSITIVE = new Set(["ok", "filled", "closed", "open", "active", "running", "positive"]);
+const NEGATIVE = new Set(["rejected", "error", "failed", "denied", "revoked"]);
+const WARNING = new Set([
+  "sent",
+  "partial",
+  "warning",
+  "stale",
+  "filtered",
+  "evaluating",
+  "unknown",
+  "ambiguous",
+  "n/a",
+]);
+
+const toneClass = (tone: string) =>
+  ({
+    positive: "border-emerald-700/60 bg-emerald-500/10 text-emerald-300",
+    negative: "border-rose-700/60 bg-rose-500/10 text-rose-300",
+    warning: "border-amber-700/60 bg-amber-500/10 text-amber-300",
+  })[tone] ?? "border-slate-700 bg-slate-800/40 text-slate-300";
+
+export function StatusBadge({
+  value,
+  className = "",
+}: {
+  value: string;
+  className?: string;
+}) {
+  const key = value.toLowerCase();
+  const tone = POSITIVE.has(key)
+    ? "positive"
+    : NEGATIVE.has(key)
+      ? "negative"
+      : WARNING.has(key)
+        ? "warning"
+        : "neutral";
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs ${toneClass(tone)} ${className}`}
+    >
+      {value}
+    </span>
+  );
+}
+
 export function Loading({ label }: { label?: string }) {
   const { tx } = useI18n();
   return (

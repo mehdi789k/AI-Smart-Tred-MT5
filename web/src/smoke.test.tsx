@@ -40,6 +40,53 @@ const apiFetch = vi.hoisted(() =>
         as_of: "2026-12-16T10:00:00+00:00",
       };
     }
+    if (path === "/api/ops/status") {
+      return {
+        generated_at: "2026-12-21T00:00:00+00:00",
+        worker: {
+          status: "ok",
+          stale: false,
+          errors: 0,
+          started_at: "2026-12-21T00:00:00+00:00",
+          finished_at: "2026-12-21T00:00:00+00:00",
+          next_run_at: null,
+          exit_code: 0,
+        },
+        data: [
+          {
+            symbol: "EURUSD",
+            timeframe: "M1",
+            last_success_at: "2026-12-21T00:00:00+00:00",
+            last_utc: "2026-12-21T00:00:00+00:00",
+            age_seconds: 45,
+            stale: false,
+            status: "ok",
+            error: null,
+          },
+          {
+            symbol: "GBPUSD",
+            timeframe: "H1",
+            last_success_at: "2026-12-20T22:00:00+00:00",
+            last_utc: "2026-12-20T22:00:00+00:00",
+            age_seconds: 900,
+            stale: true,
+            status: "stale",
+            error: null,
+          },
+        ],
+        disk: { used_percent: 42.5, ok: true },
+        backup: {
+          latest_id: "b1",
+          latest_created_at: "2026-12-21T00:00:00+00:00",
+          age_seconds: 3600,
+          count: 3,
+          ok: true,
+        },
+        api_errors: { last_hour: 0, total: 0, ok: true },
+        mt5_terminal: { running: true, ok: true },
+        alerts: [],
+      };
+    }
     if (path === "/api/positions") {
       return [
         {
@@ -518,6 +565,26 @@ describe("dashboard smoke", () => {
     expect((await screen.findAllByText("GBPUSD")).length).toBeGreaterThan(0);
     expect(await screen.findByTestId("candle-chart")).toBeInTheDocument();
     expect(await screen.findByTestId("equity-chart")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "سلامت داده و عملیات" }),
+    ).toBeInTheDocument();
+    expect((await screen.findAllByText("stale")).length).toBeGreaterThan(0);
+  });
+
+  it("opens the mobile navigation drawer", async () => {
+    const user = userEvent.setup();
+    setToken("existing-token");
+    renderApp("/overview");
+    expect(
+      screen.queryByRole("button", { name: "بستن منو" }),
+    ).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "منوی" }));
+    expect(
+      screen.getByRole("button", { name: "بستن منو" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("link", { name: "استراتژیها" }).length,
+    ).toBeGreaterThan(1);
   });
 
   it("shows the optimization form with strategies", async () => {
@@ -807,6 +874,7 @@ describe("dashboard smoke", () => {
 
     await user.selectOptions(screen.getByLabelText("نماد"), "GBPUSD");
     expect(screen.queryByText("filled")).not.toBeInTheDocument();
-    expect(screen.getByText("rejected — session")).toBeInTheDocument();
+    expect(screen.getByText("rejected")).toBeInTheDocument();
+    expect(screen.getByText("— session")).toBeInTheDocument();
   });
 });

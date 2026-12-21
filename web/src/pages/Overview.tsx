@@ -2,10 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import type { Candle } from "../components/Charts";
 import { apiFetch } from "../api/client";
 import { CandleChart, EquityCurve, type EquityPoint } from "../components/Charts";
-import { Card, EmptyState, ErrorState, Loading } from "../components/ui";
+import { Card, EmptyState, ErrorState, Loading, StatusBadge } from "../components/ui";
+import { KpiCard, type KpiTone } from "../components/KpiCard";
+import { DataHealth, summarizeOps, type OpsStatus } from "../components/DataHealth";
 import { useI18n } from "../i18n";
 
 type Equity = {
+  day_key: string;
   day_start_total: number;
   daily_peak_max: number;
   total_peak_max: number;
@@ -84,8 +87,10 @@ export default function Overview() {
   const equity = useApi<Equity>("/api/equity", 15_000, t("overview.unknown_error"));
   const positions = useApi<Position[]>("/api/positions", 15_000, t("overview.unknown_error"));
   const orders = useApi<OrderRow[]>("/api/orders?limit=20", 15_000, t("overview.unknown_error"));
+  const ops = useApi<OpsStatus>("/api/ops/status", 30_000, t("overview.unknown_error"));
   const [symbol, setSymbol] = useState("all");
   const [day, setDay] = useState("");
+  const [timeframe, setTimeframe] = useState("H1");
 
   const symbols = useMemo(() => {
     const values = new Set<string>();
@@ -95,7 +100,7 @@ export default function Overview() {
   }, [positions.data, orders.data]);
   const chartSymbol = symbol === "all" ? symbols[0] ?? "EURUSD" : symbol;
   const bars = useApi<Candle[]>(
-    `/api/bars?symbol=${encodeURIComponent(chartSymbol)}&timeframe=M1&limit=100`,
+    `/api/bars?symbol=${encodeURIComponent(chartSymbol)}&timeframe=${timeframe}&limit=100`,
     15_000,
     t("overview.unknown_error"),
   );
@@ -122,6 +127,31 @@ export default function Overview() {
 
   const error = equity.error ?? positions.error ?? orders.error;
   const loading = equity.loading || positions.loading || orders.loading;
+  const opsSummary = summarizeOps(ops.data);
+  const staleCount = opsSummary.stale.length;
+  const dataRows = opsSummary.rows.length;
+  const healthTone: KpiTone =
+    ops.loading || dataRows === 0
+      ? "neutral"
+      : staleCount > 0
+        ? "warning"
+        : "positive";
+  const closedPnl = equity.data?.closed_pnl_total;
+  const closedTone: KpiTone =
+    closedPnl === undefined
+      ? "neutral"
+      : closedPnl > 0
+        ? "positive"
+        : closedPnl < 0
+          ? "negative"
+          : "neutral";
+
+  const refresh = () => {
+    equity.reload();
+    positions.reload();
+    orders.reload();
+    ops.reload();
+  };
 
   return (
     <div className="space-y-4">
@@ -155,13 +185,23 @@ export default function Overview() {
               className="mr-2 rounded-md border border-slate-700 bg-slate-900 px-2 py-1"
             />
           </label>
+          <label className="text-slate-400">
+            {t("overview.timeframe")}
+            <select
+              value={timeframe}
+              onChange={(event) => setTimeframe(event.target.value)}
+              className="mr-2 rounded-md border border-slate-700 bg-slate-900 px-2 py-1"
+            >
+              {["M1", "M5", "M15", "H1", "H4", "D1"].map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </label>
           <button
             type="button"
-            onClick={() => {
-              equity.reload();
-              positions.reload();
-              orders.reload();
-            }}
+            onClick={refresh}
             className="rounded-md border border-slate-700 px-3 py-1 text-slate-300"
           >
             {t("overview.refresh")}
@@ -169,26 +209,55 @@ export default function Overview() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sky-800/60 bg-sky-500/5 px-3 py-2 text-xs text-sky-200">
+        <StatusBadge value="paper" />
+        <span>{t("overview.paper_note")}</span>
+      </div>
+
       {error ? <ErrorState message={error} onRetry={equity.reload} /> : null}
       {loading ? <Loading /> : null}
 
-      <div className="grid gap-4 md:grid-cols-4">
-        <Card title={t("overview.day_start")}>
-          <p className="text-2xl">{equity.data?.day_start_total.toFixed(2) ?? "—"}</p>
-        </Card>
-        <Card title={t("overview.daily_peak")}>
-          <p className="text-2xl">{equity.data?.daily_peak_max.toFixed(2) ?? "—"}</p>
-        </Card>
-        <Card title={t("overview.total_peak")}>
-          <p className="text-2xl">{equity.data?.total_peak_max.toFixed(2) ?? "—"}</p>
-        </Card>
-        <Card title={t("overview.open_positions")}>
-          <p className="text-2xl">{equity.data?.open_positions ?? "—"}</p>
-          <p className="mt-1 text-xs text-slate-400">
-            {t("overview.closed_pnl")}: {equity.data?.closed_pnl_total.toFixed(2) ?? "—"}
-          </p>
-        </Card>
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <KpiCard
+          label={t("overview.day_start")}
+          value={equity.data?.day_start_total.toFixed(2) ?? "—"}
+          footer={`${t("overview.state_day")}: ${equity.data?.day_key ?? "—"}`}
+        />
+        <KpiCard
+          label={t("overview.daily_peak")}
+          value={equity.data?.daily_peak_max.toFixed(2) ?? "—"}
+          footer={`${t("overview.open_positions")}: ${equity.data?.open_positions ?? 0}`}
+        />
+        <KpiCard
+          label={t("overview.total_peak")}
+          value={equity.data?.total_peak_max.toFixed(2) ?? "—"}
+          footer={`${t("overview.last_update")}: ${equity.data ? formatTime(equity.data.as_of) : "—"}`}
+        />
+        <KpiCard
+          label={t("overview.open_positions")}
+          value={equity.data?.open_positions ?? "—"}
+          footer={`${t("overview.closed_pnl_all")}: ${closedPnl === undefined ? "—" : closedPnl.toFixed(2)}`}
+        />
+        <KpiCard
+          label={t("overview.closed_pnl_all")}
+          value={closedPnl === undefined ? "—" : closedPnl.toFixed(2)}
+          footer={`${t("overview.open_positions")}: ${equity.data?.open_positions ?? 0}`}
+          tone={closedTone}
+        />
+        <KpiCard
+          label={t("overview.data_health")}
+          value={ops.loading || dataRows === 0 ? "—" : staleCount}
+          footer={`${t("overview.rows_total")}: ${dataRows} · ${t("overview.stale_rows")}: ${staleCount}`}
+          tone={healthTone}
+        />
       </div>
+
+      <DataHealth
+        data={ops.data}
+        loading={ops.loading}
+        error={ops.error}
+        onRetry={ops.reload}
+      />
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card title={t("overview.open_positions_title")}>
@@ -242,7 +311,7 @@ export default function Overview() {
                     <td>{order.side}</td>
                     <td className="text-end">{order.volume}</td>
                     <td className="text-start">
-                      {order.status}
+                      <StatusBadge value={order.status} />
                       {order.reject_reason ? ` — ${order.reject_reason}` : ""}
                     </td>
                   </tr>
@@ -267,7 +336,11 @@ export default function Overview() {
       </div>
 
       <p className="text-xs text-slate-500">
-        {t("overview.last_update")}: {equity.data ? formatTime(equity.data.as_of) : "—"}
+        {t("overview.last_update")}:{" "}
+        {equity.data ? formatTime(equity.data.as_of) : "—"} ·{" "}
+        <a className="text-sky-300" href="/live-dashboard">
+          {t("nav.live_dashboard")}
+        </a>
       </p>
     </div>
   );
