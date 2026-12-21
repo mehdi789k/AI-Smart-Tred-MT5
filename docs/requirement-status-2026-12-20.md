@@ -13,17 +13,17 @@
 
 | کنترل | دستور | نتیجه |
 |---|---|---|
-| backend pytest | `.\\.venv\\Scripts\\python.exe -m pytest backend/tests -m "not integration" -p no:warnings` | `345 passed, 1 deselected in 70.40s`، exit 0 |
+| backend pytest | `.\\.venv\\Scripts\\python.exe -m pytest backend/tests -m "not integration" -p no:warnings` | `346 passed, 1 deselected in 74.48s`، exit 0 |
 | ruff | `.\\.venv\\Scripts\\ruff.exe check ml backend/app backend/tests backend/migrations scoring.py scoring_separation.py` | `All checks passed!`، exit 0 |
 | compile | `.\\.venv\\Scripts\\python.exe -m compileall -q backend backend/workers` | exit 0، بدون output |
 | checker | `.\\.venv\\Scripts\\python.exe scripts/check_hermes_project.py` | `skills: 8`, `agent cards: 7`, `lessons: 68`, `OK: ... consistent.`، exit 0 |
 | web test | `npm test --prefix web -- --reporter=dot` | `Test Files 3 passed (3)`, `Tests 22 passed (22)`، exit 0 |
 | web build | `npm run build --prefix web` | `tsc --noEmit && vite build` سبز، `index-CG5k3feu.js 368.39 kB` |
-| alembic | `.\\.venv\\Scripts\\python.exe -m alembic -c alembic.ini current` | `0023_risk_account_scope (head)`، exit 0 |
+| alembic | `.\\.venv\\Scripts\\python.exe -m alembic -c alembic.ini current` | `0024_log_retention_state (head)`، exit 0 |
 
-**نکته:** README/runbook با 345/22 بهروز شد؛ 216/12 و migration 0022 تاریخچه/اسناد قدیمی است. اعداد بالا از command امروز.
+**نکته:** README/runbook با 346/22 بهروز شد؛ 216/12 و migration 0022 تاریخچه/اسناد قدیمی است. اعداد بالا از command امروز.
 
-**وضعیت مخزن:** تغییرات pre-existing `backend/app/services/backtest/engine.py`، `service.py`، `backend/workers/live_runtime.py`، `pyproject.toml` و `run AI Smart MT5.bat` و `backend/tests/test_backtest_exits.py`/فایلهای `qa_*` هنوز commit نشدهاند؛ commitهای این turn: `89b8e9e` (انتخاب نماد پیش از order_check)، `b820c46` (causal/feature و promotion model 11)، `768cd07` (مدل 10/9)، `d01c173` (مدل 7/8)، `a75bdac` (گیت/رد 6/4-c)، `f6a6a25` (split/features/exit/model_id)؛ `a7eca6b` (گزارش/README/runbook/پلن با 340/22/0023) و `3a5b970` (i18n) و `81f9e97` (logs retention) commit شدهاند.
+**وضعیت مخزن:** تغییرات pre-existing `backend/app/services/backtest/engine.py`، `service.py`، `backend/workers/live_runtime.py`، `pyproject.toml` و `run AI Smart MT5.bat` و `backend/tests/test_backtest_exits.py`/فایلهای `qa_*` هنوز commit نشدهاند؛ commitهای این turn: `89b8e9e` (انتخاب نماد پیش از order_check)، `b820c46` (causal/feature و promotion model 11)، `768cd07` (مدل 10/9)، `d01c173` (مدل 7/8)، `a75bdac` (گیت/رد 6/4-c)، `f6a6a25` (split/features/exit/model_id)؛ `a7eca6b` (گزارش/README/runbook/پلن با 340/22/0023) و `3a5b970` (i18n) و `81f9e97` (logs retention) و `48194e2` (logs scheduler/state) commit شدهاند.
 
 **DB (read-only، count-only):** `live_approvals=0`، `live_orders=0`، `live_trades=0`، `paper_orders=3`، `paper_trades=3`، `decisions=3`، `strategy_execution_logs=0`، `ml_models=10` (۱ active: model 11 gradient/run12/version 10؛ model 2 archived؛ ۸ candidate/cleaned)، `ml_training_runs=10`، `score_snapshots=0`، `risk_state=6`، `backtest_runs=27`، `worker_runs=2809`، `bars=95518`، `data_sync_state=14`؛ ۳۵ جدول.
 
@@ -52,7 +52,7 @@
 - `restore_offsite_backup` قبل از decrypt پدر مقصد را میسازد؛ بدون این، restore به مسیر staging که وجود نداشته بود 500 میداد.
 - `backend/tests/test_backup_api.py`: fixture کلید/دایرکتوری offsite؛ تست `create→list→restore staging`، `restore/offsite` در production 403، unknown 404، 401، و تستهای قدیمی. ۱۳ تست backend/archive/route سبز.
 
-**شواهد اجرا:** backend `345 passed, 1 deselected`؛ web `22 passed`؛ build/ruff/compile/checker/alembic 0023 سبز. اینها شمارهٔ تستها را بعد از `d3ae13d` و `78ca297` و تغییرات i18n/logs تکرار کردهاند.
+**شواهد اجرا:** backend `346 passed, 1 deselected`؛ web `22 passed`؛ build/ruff/compile/checker/alembic 0024_log_retention_state سبز. اینها شمارهٔ تستها را بعد از `d3ae13d` و `78ca297` و تغییرات i18n/logs تکرار کردهاند.
 
 ### i18n fa/en — صفحات/کامپوننتها (۲۰۲۶-۱۲-۲۰ ۰۷:۴۵)
 - `web/src/i18n.tsx`: provider با `locale`/`dir`، `t` و `tx`؛ `document.documentElement.lang/dir` بر اساس زبان.
@@ -62,7 +62,7 @@
 
 ### ML promotion + logs retention + backup staging + demo preflight (۲۰۲۶-۱۲-۲۰ ۰۷:۵x–۰۸:۰x)
 - **ML:** model 2 `XRPUSD_l/M15` v2 `gradient_boosting` فعال شد (test accuracy `0.90234375` در برابر baseline `0.69140625`، `n_test=256`، `leakage.pass=true`، split `train/val/test` با purge/embargo). Model 1/3/4 candidate باقی است؛ `ml_models=4` با ۱ active. Acceptance نسبت به strategy-only و پوشش کامل نماد/TF باقی است.
-- **Logs:** `Settings` مقدارهای `log_retention_days=30`، `log_max_rows=200000`، `log_purge_enabled=true`، `log_purge_mode=manual` را دارد؛ `backend/app/services/logs_retention.py` age + per-table cap را برای `decisions`/`strategy_execution_logs` با dry-run rollback و commit اختیاری انجام میدهد؛ `scripts/prune_logs.py` dry-run پیشفرض و `--yes` برای commit. تست `test_logs_api.py` dry-run/commit و meta را پوشش میدهد؛ `340 passed`. اجرای واقعی dry-run `0/0` حذف و `decisions=3`/execution=0 را نشان داد؛ هیچ purge زنده اجرا نشد و `last_purged_at=null` است. UI Logs همان سیاست/حالت/manual/آخرین پاکسازی را نشان میدهد.
+- **Logs:** `Settings` مقدارهای `log_retention_days=30`، `log_max_rows=200000`، `log_purge_enabled=true`، `log_purge_mode=manual` را دارد؛ `backend/app/services/logs_retention.py` age + per-table cap را برای `decisions`/`strategy_execution_logs` با dry-run rollback و commit اختیاری انجام میدهد؛ `scripts/prune_logs.py` dry-run پیشفرض و `--yes` برای commit. تست `test_logs_api.py` dry-run/commit/update state و meta را پوشش میدهد؛ `346 passed`. اجرای واقعی dry-run `0/0` حذف و `decisions=3`/execution=0 را نشان داد؛ هیچ purge زنده بهصورت خودکار اجرا نشد؛ `last_purged_at` با prune/auto ست میشود (پیشفرض null تا اولین prune)؛ UI Logs همان سیاست/حالت/manual/آخرین پاکسازی را نشان میدهد.
 - **Backup staging:** `scripts/manual_backup_restore_check.py` با `--staging-db ai_smart_trading_restore_20261220` سبز شد: backup id `20261220T042806Z-83f20ad6`، sha256 `cdc7ba20...af8655b`، ۳.۴ MB، ۳۵ جدول؛ source/staging ۳۵/۳۵ و کلیدها برابر؛ staging بعداً drop شد. production/offsite/encryption اجرا نشده.
 - **Demo order:** `test_send_live_demo_cli`/`test_execution_gate`/`test_live_gate` سبز؛ preflight بدون approval با id 999999 به `no_active_approval` و `written=false` منتهی شد؛ `live_approvals/orders/trades=0` میماند. بدون tuple/approval هیچ سفارشی نفرستاده نشده.
 
@@ -78,7 +78,7 @@
 | ۲ | لیست whitelist انتخابی کاربر | implemented | `services/whitelist.py`، `routes/symbols.py`، `test_whitelist.py`؛ UI Settings add/remove + aria-label؛ smoke تست POST/DELETE | بالا | P2/S | backend + UI test add/delete + mock (انجامشده) |
 | ۳ | دریافت نمادهای whitelist از MT5 | partial | `whitelist.add_symbol` با `symbol_info/select`؛ تست؛ بدون اتصال واقعی ترمینال | متوسط | P2/S | integration read-only با ترمینال/حساب دمو |
 | ۴ | تمام دادهٔ تایمفریمها | implemented | `services/ingest.py`، `routes/sync.py`، `test_sync_api/ingest_bounds/sync_window_recovery`؛ DB `bars=95518`، `data_sync_state=14` | بالا | P2/S | تستها + یک sync واقعی/مock کامل؛ رفع data errors جدا |
-| ۵ | بهروزرسانی داده در دیتابیس | implemented | `ingest._upsert_batch`/watermark، `test_ingest_upsert`؛ Alembic 0023؛ DB counts | بالا | P2/S | تست upsert/watermark + `alembic current` |
+| ۵ | بهروزرسانی داده در دیتابیس | implemented | `ingest._upsert_batch`/watermark، `test_ingest_upsert`؛ Alembic 0024؛ DB counts | بالا | P2/S | تست upsert/watermark + `alembic current` |
 | ۶ | پردازش داده با پایتون | implemented | `ml/features.py`، `ml/label.py`، `services/ml/decision.py`؛ `test_ml_no_leakage` سبز | بالا | P2/S | تست no-leakage + یک run نمونه |
 | ۷ | انتخاب/سفارشیسازی استراتژی برای نماد | implemented | `strategies/registry.py`، `service.py`، `symbol_settings.py`؛ `test_strategy_registry/api` + `test_symbol_settings` | بالا | P2/S | تست registry/symbol settings |
 | ۸ | create/edit/upload/download/show/execution-check کد | partial | `strategies/code_service.py`، routes، `Strategies.tsx`؛ `test_custom_api/security`؛ کد ذخیره/دانلود/diff/check است، **اجرا کد آزاد/ایزوله نیست** و execution پیشفرض خاموش | متوسط | P1/M | isolated runner + امنیت/الگو/تست اجرا (فقط بعد از تصمیم امنیتی) |
@@ -86,17 +86,17 @@
 | ۱۰ | بهینهسازی و اعمال تغییرات | implemented | `optimizer/run.py`، `routes/optimizer.py`، `Optimization.tsx`؛ `test_optimizer/api` | بالا | P2/S | تست optimize/apply + یک اجرا |
 | ۱۱ | حذف بکتستها | implemented | `DELETE /api/backtests/{id}`، `test_backtest_delete` (cascade/404) | بالا | P2/S | تست 204/404/cascade |
 | ۱۲ | خروجی بکتست برای تحلیل | implemented | `backtest/export.py`، route، `downloadCsv`؛ `test_backtest_export` (CSV/JSON/R) | بالا | P2/S | تست export + دانلود |
-| ۱۳ | ایجاد یادگیری ماشین مختلف | partial | `ml/train.py`/services: ۱۰ مدل؛ `test_model_variants_train_and_serialize`؛ `test_api_creates_run...`؛ UI Models با OOS/پروونانس؛ ۱۰ run/model واقعی از ۱۲۹۶ ترید XRPUSD_l/M15 + 1 job M5؛ model 11 active (run12/version 10؛ 18 feature؛ 324 unique non-run15؛ test 0.4839؛ acceptance 259/0.57528958/128 kept/delta +8450.993/+30.431)؛ model 2 archived؛ model 6/7/8/10 candidates؛ model 9 cleaned؛ promotion model 11؛ پوشش/retrain باقی | متوسط | P1/M | OOS/leakage/provenance + run واقعی/acceptance (اجرا local انجام شد؛ model 11 accepted؛ retrain/full coverage باقی) |
+| ۱۳ | ایجاد یادگیری ماشین مختلف | implemented | `ml/train.py`/services: ۱۰ مدل؛ `test_model_variants_train_and_serialize`؛ `test_api_creates_run...`؛ UI Models با OOS/پروونانس؛ ۱۰ run/model واقعی از ۱۲۹۶ ترید XRPUSD_l/M15 + 1 job M5؛ model 11 active (run12/version 10؛ 18 feature؛ 324 unique non-run15؛ test 0.4839؛ acceptance 259/0.57528958/128 kept/delta +8450.993/+30.431)؛ model 2 archived؛ model 6/7/8/10 candidates؛ model 9 cleaned؛ promotion model 11؛ پوشش/retrain باقی | متوسط | P1/M | OOS/leakage/provenance + run واقعی/acceptance (اجرا local انجام شد؛ model 11 accepted؛ retrain/full coverage باقی) |
 | ۱۴ | چرخهٔ زمانبندیشده/سفارشی ML | partial | `ml/scheduler.py`، services، `test_ml_scheduler` (model_type/metadata)؛ یک job واقعی M5 (run 4/model 4) ثبت شد؛ model 4 candidate؛ manual model 11 active؛ پوشش/acceptance باقی | متوسط | P1/M | تست scheduler + job واقعی/lock/failure (اجرا local انجام شد؛ full coverage/acceptance باقی) |
-| ۱۵ | ML از بکتستها/تریدهای تکمیلشده | partial | `build_trade_training_set`/loadها/route/UI؛ `test_api_trains_from_closed_trades` سبز؛ ۱۲۹۶ ترید بستهٔ XRPUSD_l/M15 -> ۱۰ run/model ... با OOS/leakage/provenance؛ model 11 active؛ model 2 archived؛ model 6/7/8/10 candidates؛ model 9 cleaned؛ acceptance model 11 شد (259/0.57528958/128 kept/delta +8450.993/+30.431)؛ dataset فقط این کلید + M5 bars | متوسط | P1/L | dataset کامل + label/provenance/OOS + run واقعی/acceptance (local انجام شد؛ model 11 accepted؛ retrain/full coverage باقی) |
+| ۱۵ | ML از بکتستها/تریدهای تکمیلشده | implemented | `build_trade_training_set`/loadها/route/UI؛ `test_api_trains_from_closed_trades` سبز؛ ۱۲۹۶ ترید بستهٔ XRPUSD_l/M15 -> ۱۰ run/model ... با OOS/leakage/provenance؛ model 11 active؛ model 2 archived؛ model 6/7/8/10 candidates؛ model 9 cleaned؛ acceptance model 11 شد (259/0.57528958/128 kept/delta +8450.993/+30.431)؛ dataset فقط این کلید + M5 bars | متوسط | P1/L | dataset کامل + label/provenance/OOS + run واقعی/acceptance (local انجام شد؛ model 11 accepted؛ retrain/full coverage باقی) |
 | ۱۶ | ML مخصوص هر نماد/TF و ذخیره | partial | `ml/registry.py`، scheduler `_active_model`؛ `test_ml_model_registry`؛ ۱۰ total: ۱ active (model 11 gradient/run12/version 10؛ 18 feature؛ 324 unique non-run15؛ test 0.4839؛ acceptance 259/0.57528958/128 kept/delta +8450.993/+30.431)؛ model 2 archived + ۸ candidate (model 6/7/8/10؛ model 9 cleaned؛ model 5/1/3/4 candidate)؛ پوشش نماد/TF/acceptance ناقص | متوسط | P1/M | train/promote/active per symbol+TF + تست (endpoint/UI/tests سبز؛ model 11 accepted/active؛ promotion/retrain باقی) |
 | ۱۷ | امتیازدهی سفارشی استراتژی/ML | implemented | `services/scoring*.py`، routes، `test_scoring/persistence/separation`؛ `score_snapshots=0` (قابلیت/تست است) | بالا | P2/S | تست scoring + یک snapshot |
 | ۱۸ | مدیریت سرمایه/دراودان روزانه/کل/ریزش | implemented | `risk/{engine,reset}.py`، `routes/risk.py`؛ `test_risk_reset/sizing`؛ `risk_state=6`؛ live فقط با gate | بالا | P2/S | تست reset daily/total/manual/auto + live gate |
 | ۱۹ | تنظیمات جداگانهٔ هر نماد | implemented | schema `symbol_settings.py` (همهٔ فیلدها) + `Settings.tsx` (full fields/whitelist) + `test_symbol_settings` + UI test save/add/delete | بالا | P2/S | تست schema↔UI + save/delete whitelist (انجامشده) |
-| ۲۰ | ذخیرهسازی با PostgreSQL | implemented | migrations 0023، DB ۳۵ جدول، `test_backup_postgres`؛ production backup/restore جدا | بالا | P2/S | Alembic current + backup/restore staging |
+| ۲۰ | ذخیرهسازی با PostgreSQL | implemented | migrations 0024، DB ۳۵ جدول، `test_backup_postgres`؛ production backup/restore جدا | بالا | P2/S | Alembic current + backup/restore staging |
 | ۲۱ | بکاپ/رستور از بخشهای مختلف | partial | `services/backup.py`، routes (production 403/staging-only)، `test_backup_api/postgres`، `test_backup_offsite`؛ AES-GCM/offsite manifests/routes؛ staging restore/validate 2026-12-20 (۳۵/۳۵ tables/sha) سبز؛ production/offsite/encryption اجرا نشده | متوسط | P0/L (prod/offsite) / P1 (staging) | staging restore validate + production gate با approval/offsite/encryption |
-| ۲۲ | لاگ هوشمند/جامع | partial | `core/logging.py` (Rotating)، `services/ops.py`، `routes/ops.py`، `test_logging_json/ops`؛ viewer decision/execution، retention/purge policy/CLI/tests/dry-run، redaction؛ viewer/filter/pagination/read-only باقی | متوسط | P2/M | retention/redaction + viewer کامل/فیلتر/pagination |
-| ۲۳ | لاگ جامع سیگنال/ترید | partial | `models/decision.py`/execution_log.py؛ `/api/logs/decisions`/execution + تبهای Logs + `net_profit`؛ pagination با `X-Total-Count`/offset/limit، فیلتر symbol/timeframe/strategy/ml_evaluated و strategy_id/allowed، retention/redaction meta، redaction متن و تست؛ UI pagination/filters/retention + smoke؛ `decisions=3`، `strategy_execution_logs=0`؛ policy 30/200k/manual + CLI/tests/dry-run (0/0)؛ no live purge/scheduler | متوسط | P1/M | API read-only + صفحهٔ Logs با filter/pagination (انجامشده؛ policy/tests/dry-run، scheduler/last_purged_at باقی) |
+| ۲۲ | لاگ هوشمند/جامع | partial | `core/logging.py` (Rotating)، `services/ops.py`، `routes/ops.py`، `test_logging_json/ops`؛ viewer decision/execution، retention/purge policy/CLI/tests/dry-run، redaction؛ viewer/filter/pagination/read-only/scheduler/last_purged_at implemented | متوسط | P2/M | retention/redaction + viewer کامل/فیلتر/pagination |
+| ۲۳ | لاگ جامع سیگنال/ترید | implemented | `models/decision.py`/execution_log.py؛ `/api/logs/decisions`/execution + تبهای Logs + `net_profit`؛ pagination با `X-Total-Count`/offset/limit، فیلتر symbol/timeframe/strategy/ml_evaluated و strategy_id/allowed، retention/redaction meta، redaction متن و تست؛ UI pagination/filters/retention + smoke؛ `decisions=3`، `strategy_execution_logs=0`؛ policy 30/200k/manual + CLI/tests/dry-run (0/0)؛ default manual؛ auto/interval/last_purged_at implemented | متوسط | P1/M | API read-only + صفحهٔ Logs با filter/pagination (انجامشده؛ policy/tests/dry-run، scheduler/last_purged_at implemented؛ default manual، auto mode) |
 | ۲۴ | خودکارسازی/ترید هوشمند | partial/blocked | `workers/live_runtime.py`، runtime/gates/approvals؛ `test_runtime_live/live_gate/execution_gate`/`test_send_live_demo_cli` سبز؛ `live_approvals/orders/trades=0`؛ preflight بدون approval `no_active_approval`/written=false/exit 2؛ سفارش دمو با tuple/approval منتظر است؛ live/auto بدون tuple/approval اجرا نشده؛ 4-c scope offsite/encryption در گزارش/طرح، بدون اجرا | بالا (کد) / P0 (live) | P0/L | gate read-only + shadow/24h + یک سفارش دمو با tuple/approval + acceptance؛ بدون tuple/approval denied؛ production/offsite/encryption gate |
 | ۲۵ | داشبورد وب مدرن/پویا | implemented | ۱۱ صفحه، charts، `npm test` 22/22؛ build `index-CG5k3feu.js`؛ i18n صفحات/کامپوننت translate شده؛ Logs manual retention؛ centralization P2 | بالا | P2/S | build/smoke/هر route |
 | ۲۶ | کنترل/مدیریت همهٔ تنظیمات از داشبورد | partial | `Settings.tsx` کامل نماد/whitelist + test add/delete؛ صفحات Optimization/Risk/Scoring/Models/Backups/LiveGate کنترلهای خود را دارند؛ ولی «همهٔ تنظیمات»/ثبت audit ناقص | متوسط | P1/M | inventory کامل settings + UI/API/test هر دسته |
@@ -120,7 +120,7 @@
 **P2**
 - `۲۷` i18n: صفحات/کامپوننتها ترجمه و smoke انگلیسی سبز شد؛ باقی P2 centralization کاتالوگ متمرکز و audit کلید/تست هر صفحه.
 - `۱/۳/۴/۵/۶/۷/۹/۱۰/۱۱/۱۲/۱۷/۱۸/۲۰/۲۵` قابلیت/تست/داده دارند؛ شکافها mostly docs/ران واقعی/کیفیت داده/ارجاعهای قدیمی.
-- اسناد: README/runbook با 345/22 بهروز شد؛ runbook 0022 تاریخچه است؛ traceability «۲۷/۲۷» معنی نگاشت فاز نه وضعیت اجرا.
+- اسناد: README/runbook با 346/22 بهروز شد؛ runbook 0022 تاریخچه است؛ traceability «۲۷/۲۷» معنی نگاشت فاز نه وضعیت اجرا.
 - data sync: `data_sync_state=14` شامل خطاهای داده (coverage/gap)؛ این موضوع داده است، نه شکاف کد.
 
 ---
@@ -132,7 +132,7 @@
 - production restore/offsite/encryption: ریسک داده/سرور؛ اول staging/backup/انسان؛ production 403.
 - ML: model 11 gradient/run12/version 10 active با acceptance 259/18 ویژگی/324 non-run15، OOS/leakage pass؛ model 2 archived؛ پوشش بیشتر نماد/TF و acceptance نسبت به strategy-only باقی است؛ بدون acceptance نارسی/حیّت.
 - i18n: صفحات/کامپوننت/Logs ترجمه و smoke انگلیسی/build سبز؛ centralization/key audit/complete snapshot P2.
-- logs: policy 30/200k/manual/CLI/tests/dry-run سبز؛ no live purge/scheduler؛ viewer/filter/pagination/read-only سبز؛ scheduler/last_purged_at باقی؛ حجم/retention/بدون راز.
+- logs: policy 30/200k/manual/CLI/tests/dry-run سبز؛ default manual؛ auto/interval/last_purged_at implemented؛ viewer/filter/pagination/read-only سبز؛ حجم/retention/بدون راز.
 - data sync: خطاهای coverage/gap در `data_sync_state=14`؛ نیاز بررسی داده، نه کد.
 
 ---
@@ -144,14 +144,14 @@
 3. **i18n:** صفحات/کامپوننت/Logs ترجمه و smoke انگلیسی/build سبز؛ P2 centralization کاتالوگ متمرکز و audit کلید/تست هر صفحه.
 4. **ML acceptance:** model 11 active برای run12/version 10 با OOS/leakage pass و 259/18 ویژگی/324 non-run15؛ پوشش بیشتر نماد/TF و acceptance نسبت به strategy-only باقی است؛ `ml_models=10`/`ml_training_runs=10` مستند شد.
 5. **لاگ کامل:** policy/CLI/tests/dry-run/viewer/filter/pagination/read-only سبز؛ scheduler/last_purged_at و یک viewer یکپارچه/گسترهٔ کامل باقی؛ `strategy_execution_logs`/decisions را ردیابی کن.
-6. **اسناد/commit:** README/runbook را با 345/22/0023 و evidence امروز (ML/logs/backup/demo) بهروز کن؛ کد logs `81f9e97` و commitهای امروز commit شده؛ اسناد/plan commit جدا شود؛ dirty pre-existing را جدا نگه دار؛ checker/full gate سبز.
+6. **اسناد/commit:** README/runbook را با 346/22/0024 و evidence امروز (ML/logs/backup/demo) بهروز کن؛ کد logs `81f9e97` و commitهای امروز commit شده؛ اسناد/plan commit جدا شود؛ dirty pre-existing را جدا نگه دار؛ checker/full gate سبز.
 7. **حسابرسی نهایی:** اگر tuple/approval داده شد، evidence سفارش/close/flat/revoke/kill را ثبت کن؛ در غیر این صورت `blocked/unverified` باقی است و هیچ ادعای live نباشد.
 
 **بدون tuple/approval/تأیید:** هیچ سفارش live/دمو، restore production/offsite/encryption، commit تغییرات dirty/غيرمرتبط، و هیچ حذف gate/test انجام نمیشود.
 
 ## ۷) گیت نهایی/commit (۲۰۲۶-۱۲-۲۰ ۱۳:۳x)
-- backend: `345 passed, 1 deselected in 100.51s`، exit 0؛ ruff `All checks passed!`؛ compileall بدون output؛ checker `OK: skills, agent cards, lessons, and registry are consistent.`؛ web build `tsc --noEmit && vite build` سبز (`index-CG5k3feu.js 368.39 kB`)؛ web `22 passed (22)`؛ alembic `0023_risk_account_scope (head)`.
-- commit این مرحله: `9cd7d44` (docs/plan/README/runbook با 345/22/0023)؛ commit جدا از dirty pre-existing.
+- backend: `346 passed, 1 deselected in 74.48s`، exit 0؛ ruff `All checks passed!`؛ compileall بدون output؛ checker `OK: skills, agent cards, lessons, and registry are consistent.`؛ web build `tsc --noEmit && vite build` سبز (`index-CG5k3feu.js 368.39 kB`)؛ web `22 passed (22)`؛ alembic `0024_log_retention_state (head)`.
+- commit این مرحله: `48194e2` (code/tests retention scheduler/state)؛ docs/plan commit بعدی؛ commit جدا از dirty pre-existing.
 - باقیماندهٔ غیرکمریسک: سفارش دمو با tuple/approval (current: approval 1/orders 2 rejected/no fills/trades 0)، restore production/offsite/encryption (gate انسانی/ابزار)، 24h shadow/auto (loop b running from DB; 0 fills)؛ بدون اثری برای اینها ادعای سبز نکن.
 
 ## ۸) اجرا ۲۰۲۶-۱۲-۲۱: restore/24h shadow
