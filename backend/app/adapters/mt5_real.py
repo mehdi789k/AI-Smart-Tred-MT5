@@ -4,7 +4,10 @@ import logging
 from datetime import datetime
 from typing import Any
 
-import MetaTrader5 as mt5
+try:
+    import MetaTrader5 as mt5
+except ImportError:  # pragma: no cover - Windows-only package
+    mt5 = None  # type: ignore[assignment]
 
 from app.adapters.mt5_client import (
     AccountInfo,
@@ -19,17 +22,21 @@ from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-_TIMEFRAMES = {
-    "M1": mt5.TIMEFRAME_M1,
-    "M5": mt5.TIMEFRAME_M5,
-    "M15": mt5.TIMEFRAME_M15,
-    "M30": mt5.TIMEFRAME_M30,
-    "H1": mt5.TIMEFRAME_H1,
-    "H4": mt5.TIMEFRAME_H4,
-    "D1": mt5.TIMEFRAME_D1,
-    "W1": mt5.TIMEFRAME_W1,
-    "MN1": mt5.TIMEFRAME_MN1,
-}
+_TIMEFRAMES = (
+    {
+        "M1": mt5.TIMEFRAME_M1,
+        "M5": mt5.TIMEFRAME_M5,
+        "M15": mt5.TIMEFRAME_M15,
+        "M30": mt5.TIMEFRAME_M30,
+        "H1": mt5.TIMEFRAME_H1,
+        "H4": mt5.TIMEFRAME_H4,
+        "D1": mt5.TIMEFRAME_D1,
+        "W1": mt5.TIMEFRAME_W1,
+        "MN1": mt5.TIMEFRAME_MN1,
+    }
+    if mt5 is not None
+    else {}
+)
 
 
 def _timeframe(value: str) -> int:
@@ -60,6 +67,9 @@ class MT5Real:
     def initialize(self) -> bool:
         if self._initialized:
             return True
+        if mt5 is None:
+            self._error = "MetaTrader5 package not available on this platform"
+            return False
         try:
             if self._settings.mt5_login and self._settings.mt5_password:
                 # Prefer an already logged-in terminal (no credentials). Only fall
@@ -108,6 +118,8 @@ class MT5Real:
     def last_error(self) -> str:
         if self._error:
             return self._error
+        if mt5 is None:
+            return "MetaTrader5 package not available on this platform"
         result = mt5.last_error()
         if isinstance(result, tuple) and len(result) >= 2:
             return f"{result[0]}: {result[1]}"

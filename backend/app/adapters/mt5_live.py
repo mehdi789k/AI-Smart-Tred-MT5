@@ -13,7 +13,10 @@ import math
 from datetime import UTC, datetime
 from typing import Any
 
-import MetaTrader5 as mt5
+try:
+    import MetaTrader5 as mt5
+except ImportError:  # pragma: no cover - Windows-only package
+    mt5 = None  # type: ignore[assignment]
 
 from app.adapters.mt5_client import AccountInfo, DealInfo, OrderInfo, PositionInfo, SymbolInfo
 from app.adapters.mt5_real import MT5Real
@@ -24,8 +27,10 @@ from app.execution.live_broker import (
     retcode_code,
 )
 
-_DONE = int(getattr(mt5, "TRADE_RETCODE_DONE", 10009))
-_DONE_PARTIAL = int(getattr(mt5, "TRADE_RETCODE_DONE_PARTIAL", 10010))
+_DONE = int(getattr(mt5, "TRADE_RETCODE_DONE", 10009)) if mt5 is not None else 10009
+_DONE_PARTIAL = (
+    int(getattr(mt5, "TRADE_RETCODE_DONE_PARTIAL", 10010)) if mt5 is not None else 10010
+)
 
 
 def _trade_request(
