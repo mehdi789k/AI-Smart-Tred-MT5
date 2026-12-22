@@ -25,6 +25,10 @@ type Position = {
   volume: number;
   entry_price: number;
   entry_time: string | null;
+  exit_time?: string | null;
+  net_pnl?: number | null;
+  stop_loss?: number | null;
+  take_profit?: number | null;
   bars_held: number | null;
   status: string;
 };
@@ -80,6 +84,16 @@ function useApi<T>(path: string, intervalMs: number | undefined, unknownError: s
 function formatTime(value: string | null): string {
   if (!value) return "—";
   return value.slice(0, 16).replace("T", " ");
+}
+
+function formatSigned(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  return `${value >= 0 ? "+" : ""}${value.toFixed(2)}`;
+}
+
+function percentChange(current: number, previous: number): number | null {
+  if (!Number.isFinite(previous) || previous === 0) return null;
+  return ((current - previous) / Math.abs(previous)) * 100;
 }
 
 export default function Overview() {

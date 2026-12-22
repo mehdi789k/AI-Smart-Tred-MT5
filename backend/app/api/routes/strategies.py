@@ -96,7 +96,7 @@ def list_strategy_versions(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.delete("/strategies/{strategy_id}", status_code=204)
+@router.delete("/strategies/{strategy_id}", status_code=204, response_model=None)
 def delete_strategy(
     user: Annotated[User, Depends(current_user)],
     strategy_id: int,

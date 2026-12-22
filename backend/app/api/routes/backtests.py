@@ -69,7 +69,7 @@ def get_run(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.delete("/{run_id}", status_code=204)
+@router.delete("/{run_id}", status_code=204, response_model=None)
 def delete_run(
     user: Annotated[User, Depends(current_user)],
     run_id: int,

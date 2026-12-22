@@ -61,7 +61,7 @@ def add_symbol(
     return result
 
 
-@router.delete("/{symbol}", status_code=204)
+@router.delete("/{symbol}", status_code=204, response_model=None)
 def delete_symbol(
     user: Annotated[User, Depends(current_user)],
     symbol: str,
