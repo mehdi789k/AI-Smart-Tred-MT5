@@ -53,16 +53,24 @@ def list_positions(
     user: Annotated[User, Depends(current_user)],
     symbol: str | None = Query(default=None),
     strategy_id: int | None = Query(default=None),
+    status: str = Query(default="open", pattern="^(open|closed|all)$"),
     limit: int = Query(default=50, ge=1, le=200),
     *,
     db: DbSession,
 ) -> list[dict]:
-    statement = select(PaperTrade).where(PaperTrade.status == "open")
+    statement = select(PaperTrade)
+    if status != "all":
+        statement = statement.where(PaperTrade.status == status)
     if symbol is not None:
         statement = statement.where(PaperTrade.symbol == symbol)
     if strategy_id is not None:
         statement = statement.where(PaperTrade.strategy_id == strategy_id)
-    statement = statement.order_by(PaperTrade.entry_time.desc()).limit(limit)
+    order_column = (
+        PaperTrade.exit_time.desc().nullslast()
+        if status == "closed"
+        else PaperTrade.entry_time.desc()
+    )
+    statement = statement.order_by(order_column).limit(limit)
     trades = db.scalars(statement).all()
     return [_trade_payload(trade) for trade in trades]
 
